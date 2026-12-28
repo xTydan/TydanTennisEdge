@@ -103,8 +103,9 @@ class Web:
             time.sleep(wait)
             try:
                 r = self.session.get(url, params=params or None, timeout=TIMEOUT)
-                if r.status_code in (401, 403, 429):
-                    raise OddsError(f"HTTP {r.status_code}")                 # they do not want us: no second try
+                if 400 <= r.status_code < 500:                               # they do not want us, or not this question: no second try
+                    LOG.info("%s: HTTP %s %s", url, r.status_code, re.sub(r"\s+", " ", r.text)[:300])
+                    raise OddsError(f"HTTP {r.status_code}")
                 r.raise_for_status()
                 self.last = r.json()
                 return self.last
@@ -177,29 +178,34 @@ WINNER = re.compile(r"^(zwyci[eę]zca( meczu| spotkania)?|wynik( meczu)?|mecz|kt
 
 
 def etoto(web: Web, now: datetime, until: datetime) -> list[Quote]:
-    return parse_games("etoto", web.json("https://api.etoto.pl/rest/market/categories/multi/5/events", gamesClass="major"))
+    base = "https://api.etoto.pl/rest/market/categories"
+    groups = tennis_groups(web.json(base))
+    LOG.info("etoto groups: %s", groups)
+    return parse_games("etoto", web.json(f"{base}/multi/{','.join(map(str, groups)) or 5}/events", gamesClass="major"))
 
 
 def betfan(web: Web, now: datetime, until: datetime) -> list[Quote]:
     base = "https://api-v2.betfan.pl/api/v1/market/categories/"
+    groups = tennis_groups(web.json(base + "all"))
+    LOG.info("betfan groups: %s", groups)
     out, answers = [], []
-    for number in betfan_groups(web.json(base + "all")):
+    for number in groups:
         answers.append(web.json(f"{base}{number}/events"))
         out += parse_games("betfan", answers[-1])
     web.last = answers or web.last
     return out
 
 
-def betfan_groups(tree: Any) -> list[int]:
-    """Numbers of the ITF groups, or of all tennis groups when none is called so."""
+def tennis_groups(tree: Any) -> dict[int, str]:
+    """Numbers and names of the ITF groups, or of all tennis groups when none is called so."""
     nodes = [c for c in dicts(tree) if c.get("categoryId") and c.get("categoryName")]
     root = next((c for c in nodes if str(c["categoryName"]).strip().lower() == "tenis"), None)
     if not root:
-        return []
+        return {}
     up = ("parentCategory", "parentId", "parentCategoryId")
     kids = root.get("children") or [c for c in nodes if any(c.get(k) == root["categoryId"] for k in up)]
     itf = [c for c in kids if re.search(r"\bitf\b", str(c["categoryName"]), re.I)]
-    return list(dict.fromkeys(int(c["categoryId"]) for c in itf or kids))[:10]
+    return dict([(int(c["categoryId"]), str(c["categoryName"])) for c in itf or kids][:10])
 
 
 def parse_games(book: str, d: Any) -> list[Quote]:
@@ -222,11 +228,28 @@ def parse_games(book: str, d: Any) -> list[Quote]:
 
 
 def lvbet(web: Web, now: datetime, until: datetime) -> list[Quote]:
-    base = "https://offer.lvbet.pl/client-api/v5/matches"
-    matches = [e for e in web.json(base, is_live="false", sports_groups_ids=4) or [] if e.get("home") and e.get("away") and (parse_time(e.get("date")) or until) < until]
-    ids, markets = [e["match_id"] for e in matches], []
-    for i in range(0, len(ids), 50):                     # the list has no prices, they are asked for by the numbers of the matches
-        markets += web.json(base + "/primary-column-markets/", matches_ids=ids[i:i + 50], lang="pl", country="pl", expand=1) or []
+    base, day = "https://offer.lvbet.pl/client-api/", "%Y-%m-%d %H:%M"
+    for version in ("v5", "v4"):
+        try:
+            d = web.json(f"{base}{version}/matches/competition-view/", lang="pl", sports_groups_ids=4, date_from=now.strftime(day), date_to=until.strftime(day))
+            LOG.info("lvbet %s: %s; markets: %s", version, shape(d)[:700], dict(market_names(d).most_common(8)))
+            got = parse_lvbet(d.get("matches"), d.get("primary_column_markets"))
+            if got:
+                return got
+        except (OddsError, AttributeError) as exc:
+            LOG.info("lvbet %s: %s", version, exc)
+    matches = [e for e in web.json(base + "v5/matches", is_live="false", sports_groups_ids=4) or [] if e.get("home") and e.get("away") and (parse_time(e.get("date")) or until) < until]
+    ids = [e["match_id"] for e in matches]
+    LOG.info("lvbet: %s matches, %s", len(ids), [(e["match_id"], *e["home"], *e["away"], e["date"]) for e in matches[:3]])
+    markets = []
+    for address, more in (("v5/markets/search/", {}), ("v5/matches/primary-column-markets/", {}), ("v5/matches/primary-column-markets/", dict(lang="pl", country="pl"))):
+        try:
+            markets = web.json(base + address, matches_ids=ids[:20], **more) or []
+            LOG.info("lvbet %s: %s; markets: %s", address, shape(markets)[:700], dict(market_names(markets).most_common(8)))
+            if parse_lvbet(matches, markets):
+                break
+        except OddsError as exc:
+            LOG.info("lvbet %s: %s", address, exc)
     return parse_lvbet(matches, markets)
 
 

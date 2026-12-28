@@ -52,13 +52,13 @@ def test_etoto_and_betfan():
     assert (q.book, q.home, q.away, q.k1, q.k2) == ("betfan", "Berg, Ada", "Costa, Bea", 1.4, 2.7)              # the names of the outcomes decide
 
 
-def test_betfan_groups():
+def test_groups_of_categories():
     kids = [dict(categoryId=399, categoryName="WTA"), dict(categoryId=400, categoryName="ITF Mężczyźni", children=[dict(categoryId=900, categoryName="ITF M15 Town")]), dict(categoryId=401, categoryName="ITF Kobiety")]
     tree = dict(data=dict(categories=[dict(categoryId=1, categoryName="Piłka nożna", children=[]), dict(categoryId=5, categoryName="Tenis", children=kids)]))
-    assert odds.betfan_groups(tree) == [400, 401]
+    assert odds.tennis_groups(tree) == {400: "ITF Mężczyźni", 401: "ITF Kobiety"}
     flat = dict(data=[dict(categoryId=5, categoryName="Tenis", parentCategory=0)] + [dict(categoryId=k["categoryId"], categoryName=k["categoryName"], parentCategory=5) for k in kids])
-    assert odds.betfan_groups(flat) == [400, 401] and odds.betfan_groups(dict(data=[])) == []
-    assert odds.betfan_groups(dict(data=[dict(categoryId=5, categoryName="Tenis", children=[dict(categoryId=7, categoryName="Turnieje")])])) == [7]
+    assert list(odds.tennis_groups(flat)) == [400, 401] and odds.tennis_groups(dict(data=[])) == {}
+    assert odds.tennis_groups(dict(data=[dict(categoryId=5, categoryName="Tenis", children=[dict(categoryId=7, categoryName="Turnieje")])])) == {7: "Turnieje"}
 
 
 def test_lvbet():
