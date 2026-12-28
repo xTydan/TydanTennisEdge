@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from statistics import median
 from typing import Any
@@ -22,27 +23,55 @@ def link(quotes: dict[str, list[Quote]], coming: pd.DataFrame, names: dict[int, 
         for n in pairs[r.mid]:
             for w in words(n):
                 by_word[w].add(r.mid)
+    people = Known(names)
     out: dict[int, list[dict[str, Any]]] = defaultdict(list)
     left = []
     for book, got in quotes.items():
         for q in got:
-            near = [set().union(*(by_word.get(w, set()) for w in words(n.replace(",", " ")))) for n in (q.home, q.away)]
-            hits = []
-            for mid in near[0] & near[1] or near[0] | near[1]:
-                a, b = pairs[mid]
-                if same_person(q.home, a) and same_person(q.away, b):
-                    hits.append((mid, q.k1, q.k2))
-                elif same_person(q.home, b) and same_person(q.away, a):
-                    hits.append((mid, q.k2, q.k1))
+            near = [set().union(*(by_word.get(w, set()) for w in words(n))) for n in (q.home, q.away)]
+            near = near[0] & near[1] or near[0] | near[1]
+            hits = find(q, near, pairs, same_person)
             if len(hits) > 1:                                    # two draws with such a pair: only the exact spelling decides
                 exact = [h for h in hits if {name_key(q.home), name_key(q.away)} == {name_key(n) for n in pairs[h[0]]}]
                 hits = exact if len(exact) == 1 else []
+            elif not hits:
+                hits = [h for h in find(q, near, pairs, people.maybe_same) if any(set(words(x)) == set(words(y)) for x in (q.home, q.away) for y in pairs[h[0]])]
+                hits = hits if len(hits) == 1 else []
             if not hits:
                 left.append(q)
             elif all(o["book"] != book for o in out[hits[0][0]]):
                 mid, k1, k2 = hits[0]
                 out[mid].append(dict(book=book, k1=k1, k2=k2, starts=q.starts, id=q.id))
     return dict(out), left
+
+
+def find(q: Quote, near: set[int], pairs: dict[int, tuple[str, str]], same: Callable[[str, str], bool]) -> list[tuple[int, float, float]]:
+    """Matches of this pair, with the prices in the order of the draw."""
+    hits = []
+    for mid in near:
+        a, b = pairs[mid]
+        if same(q.home, a) and same(q.away, b):
+            hits.append((mid, q.k1, q.k2))
+        elif same(q.home, b) and same(q.away, a):
+            hits.append((mid, q.k2, q.k1))
+    return hits
+
+
+class Known:
+    """People change their surname, and bookmakers and the ITF learn about it at different times. A name nobody in the archive has
+    may stand for a player with the same first name, as long as the opponent is exactly the same person (see link)."""
+
+    def __init__(self, names: dict[int, str]) -> None:
+        self.by_word: dict[str, list[str]] = defaultdict(list)
+        for n in names.values():
+            for w in words(n):
+                self.by_word[w].append(n)
+
+    def maybe_same(self, quoted: str, drawn: str) -> bool:
+        if same_person(quoted, drawn):
+            return True
+        first, other = words(" ".join(reversed(quoted.split(",", 1)))), words(drawn)
+        return len(first) > 1 and len(other) > 1 and len(first[0]) > 3 and first[0] == other[0] and not any(same_person(quoted, n) for w in first[1:] for n in self.by_word.get(w, ()))
 
 
 def start_time(offers: list[dict[str, Any]], now: datetime) -> datetime | None:

@@ -5,7 +5,7 @@
   the fair chance, not on the model alone;
 * the market is Pinnacle where it has a price, plus the average of the other bookmakers. The closer the start, the more it
   knows: in December 2026 the model was far better than Pinnacle's opening prices (log loss 0.476 against 0.491) and slightly
-  worse than its closing ones (0.471), so the weights move with the hours that are left;
+  worse than its closing ones (0.471), so the weights move with the hours that are left (see at_hour);
 * no pick on a player with fewer than 8 matches in the archive: there the expected value did not come true;
 * value = fair chance x odds - 1. Polish bookmakers take 12% of every stake as tax, which is the same as odds x 0.88;
 * stake: a quarter of the Kelly fraction, 1 unit = 1% of the bankroll, between 0.5 and 3 units, about 15 units a day.
@@ -52,21 +52,28 @@ def mix(z: Any, sharp: Any, soft: Any, w: dict[str, Any]) -> np.ndarray:
     return np.where(a & b, w["both"][0] * z + w["both"][1] * s + w["both"][2] * t, np.where(a, w["sharp"][0] * z + w["sharp"][1] * s, np.where(b, w["soft"][0] * z + w["soft"][1] * t, np.nan)))
 
 
-# The weights are learned from archived prices, taken somewhere between opening and close. Earlier the market deserves less trust:
-# EARLY of its weight goes to the model; just before the start it deserves more: LATE of the model's weight goes to the market.
-EARLY, LATE = 0.45, 0.20
-EARLY_HOURS, LATE_HOURS = 12.0, 1.0
+# The weights are learned from archived prices, taken somewhere between opening and close: they hold about two hours before the
+# start. Earlier the market knows less. 1 011 matches with opening and closing prices show two things: the closing price is
+# 0.35 model + 0.66 opening, and the results follow both the model and the closing price. Together that gives EARLY, the weights of
+# the model and of the market as a whole. Just before the start LATE of the model's weight goes to the market.
+EARLY, LATE = (0.75, 0.33), 0.20
+EARLY_HOURS, MIDDLE_HOURS, LATE_HOURS = 12.0, 2.2, 1.0
 
 
 def at_hour(w: dict[str, Any], hours: float | None) -> dict[str, Any]:
     """Weights for a match that starts in so many hours."""
     h = EARLY_HOURS if hours is None else min(EARLY_HOURS, max(LATE_HOURS, hours))
-    move = -LATE + (EARLY + LATE) * math.log(h / LATE_HOURS) / math.log(EARLY_HOURS / LATE_HOURS)
     out = dict(w)
     for case in ("both", "sharp", "soft"):
         model, books = w[case][0], w[case][1:]
-        shift = move * (sum(books) if move > 0 else model)
-        out[case] = [model + shift, *(b * (1 - shift / sum(books)) for b in books)]
+        total = sum(books)
+        if h >= MIDDLE_HOURS:
+            t = math.log(h / MIDDLE_HOURS) / math.log(EARLY_HOURS / MIDDLE_HOURS)
+            to_model, to_market = t * max(0.0, EARLY[0] - model), t * min(0.0, EARLY[1] - total)
+        else:
+            to_market = math.log(MIDDLE_HOURS / h) / math.log(MIDDLE_HOURS / LATE_HOURS) * LATE * model
+            to_model = -to_market
+        out[case] = [model + to_model, *(b * (1 + to_market / total) for b in books)]
     return out
 
 

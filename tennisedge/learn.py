@@ -26,6 +26,7 @@ PRIOR_UNTIL = "2020-01-01"          # newcomers of the years before teach what a
 LEARN_FROM = 2020                   # first year of training matches
 TESTED_FROM = 2021                  # first year that is forecast by a model of earlier years
 RECENT = 2                          # the newest years are also reported on their own
+MARGIN = 0.10                       # what Polish bookmakers take on ITF matches, for the backtest of the betting rules
 SEED = 7
 PAR = dict(objective="binary", learning_rate=0.04, num_leaves=31, min_data_in_leaf=400, feature_fraction=0.5, bagging_fraction=0.7, bagging_freq=1,
            lambda_l2=10, verbosity=-1, seed=SEED, deterministic=True, force_row_wise=True)
@@ -139,11 +140,19 @@ class Trainer:
                 ("M15 i W15", (m.level == 15).to_numpy()), ("M25", ((m.level == 25) & (m.women == 0)).to_numpy()), ("W35 i wyżej", ((m.level >= 35) & (m.women == 1)).to_numpy())]
 
     def bets(self) -> list[dict[str, Any]]:
-        """What the betting rules would have brought at the archived prices, year by year. One bet per match, 1 unit."""
+        """What the betting rules would have brought year by year, one bet per match, 1 unit. The archived prices come from
+        Pinnacle and Marathonbet, where nobody in Poland can bet; so their average opinion is priced with a Polish margin."""
         out = []
-        ok = np.isfinite(self.fair)
-        k1 = np.fmax(self.m.pin1.to_numpy(float), self.m.mar1.to_numpy(float))
-        k2 = np.fmax(self.m.pin2.to_numpy(float), self.m.mar2.to_numpy(float))
+        chance = np.full(len(self.m), 0.0)
+        known = np.zeros(len(self.m))
+        for price in self.raw.values():
+            k = np.isfinite(price)
+            chance[k] += expit(price[k])
+            known += k
+        with np.errstate(all="ignore"):
+            q = chance / known
+            k1, k2 = np.round(1 / (q * (1 + MARGIN)), 2), np.round(1 / ((1 - q) * (1 + MARGIN)), 2)
+        ok = np.isfinite(self.fair) & (known > 0) & (k1 > 1) & (k2 > 1)
         p = expit(self.fair)
         for name, tax in (("bez podatku", 0.0), ("po podatku 12%", market.TAX)):
             e1, e2 = p * k1 * (1 - tax) - 1, (1 - p) * k2 * (1 - tax) - 1
@@ -153,8 +162,8 @@ class Trainer:
             for label, rows in [(str(v), pick & (self.year == v)) for v in range(TESTED_FROM + 1, self.last + 1)] + [("razem", pick)]:
                 gain = np.where(win[rows] == 1, odds[rows] * (1 - tax) - 1, -1.0)
                 if len(gain):
-                    out.append(dict(tax=name, year=label, bets=len(gain), won=clean((gain > 0).mean()), odds=clean(odds[rows].mean(), 2), expected=clean(ev[rows].mean()), roi=clean(gain.mean()),
-                                    half=clean(1.96 * gain.std() / np.sqrt(len(gain)))))
+                    out.append(dict(tax=name, year=label, matches=int((ok & (self.year == int(label))).sum()) if label != "razem" else int(ok.sum()), bets=len(gain), won=clean((gain > 0).mean()), odds=clean(odds[rows].mean(), 2),
+                                    expected=clean(ev[rows].mean()), roi=clean(gain.mean()), half=clean(1.96 * gain.std() / np.sqrt(len(gain)))))
         return out
 
     def sets(self, rows: np.ndarray) -> dict[str, Any]:

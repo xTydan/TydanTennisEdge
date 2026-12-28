@@ -11,7 +11,7 @@ Strona: https://xtydan.github.io/TydanTennisEdge/
 3. **Forma i zmęczenie.** Wyniki powyżej i poniżej oczekiwań, przerwy, liczba gemów z ostatnich dni, krecze, doświadczenie na tym poziomie i na tej nawierzchni.
 4. **Zwycięzca.** Uczenie maszynowe (LightGBM) łączy to wszystko. Patrzy na mecz z obu stron, więc kolejność zawodników nic nie zmienia.
 5. **Sety i gemy.** Mecz rozgrywany punkt po punkcie tak, żeby zgadzał się z szansą na zwycięstwo i z tym, jak mocno liczy się tu serwis. Daje szanse na 2:0, 2:1, każdą liczbę gemów i każdy handicap. To kalkulator, nie typy: w liczbie gemów rynek był dokładniejszy od modelu.
-6. **Uczciwa szansa.** Model połączony z kursami. Pinnacle liczy się najmocniej, bo ma najniższą marżę. Im bliżej meczu, tym więcej wagi dostają kursy.
+6. **Uczciwa szansa.** Model połączony z kursami. Pinnacle liczy się najmocniej, bo ma najniższą marżę. Pół dnia przed meczem model waży ok. 70%, a tuż przed startem 40–50%, bo wtedy rynek wie już więcej.
 7. **Typ i stawka.** Typ powstaje, gdy średni zysk przy najlepszym kursie polskiego bukmachera wynosi co najmniej 5%, kurs mieści się między 1.25 a 5.00, a obaj zawodnicy mają w archiwum co najmniej 8 meczów. Stawka to jedna czwarta Kelly'ego: od 0,5 do 3 jednostek na typ i ok. 15 na dzień. Jednostka to 1% budżetu. Strona liczy z podatkiem 12% albo bez niego.
 
 ## Czy działa
@@ -34,7 +34,20 @@ Każdy rok prognozuje model, który widział tylko wcześniejsze lata. Log loss:
 
 Gdy model daje faworytowi 70–80%, wygrywa on w 75,0% meczów, a przy 90–100% w 95,6%.
 
-Te same zasady typów na dawnych kursach (2022–2026, lepszy z Pinnacle i Marathonbet) dały zwrot +20,8% po podatku na 4 717 typach i +14,9% bez podatku na 34 934 typach. **To górna granica, nie obietnica.** Archiwalne kursy pochodzą z różnych chwil między otwarciem a startem meczu i nie wiadomo, czy dało się je zagrać. Na 1 011 meczach z grudnia 2026 r. z pełną historią kursów model był wyraźnie lepszy od kursów otwarcia Pinnacle (log loss 0,476 wobec 0,491), ale trochę gorszy od kursów tuż przed startem (0,471). Przewaga jest więc wcześnie, a w ostatniej chwili znika. Limity na meczach ITF są niskie.
+Zasady typów na dawnych kursach, przeliczonych na polską marżę (10%), stawka 1 j. na każdy typ, 2022–2026:
+
+| | Typy | Raz na | Średni kurs | Zwrot |
+|---|---|---|---|---|
+| Bez podatku | 14 173 | 15 meczów z kursem | 2.23 | +16,0% ±1,9 |
+| Po podatku 12% | 1 793 | 118 meczów z kursem | 2.76 | +21,6% ±5,7 |
+
+**To górna granica, nie obietnica**, bo nie wiadomo, o której godzinie były kursy z archiwum. Dokładną historię cen ma 1 011 meczów z grudnia 2026 r. Wnioski z nich:
+
+- model był wyraźnie lepszy od kursów otwarcia Pinnacle (log loss 0,476 wobec 0,491), ale trochę gorszy od kursów tuż przed startem (0,471),
+- w 85% typów rynek poszedł potem w stronę modelu,
+- licząc po cenie zamknięcia, typy bez podatku były warte ok. 6% więcej, niż kosztowały (±4), a po podatku ok. 3% mniej (±12, tylko 14 typów).
+
+Przewaga jest więc wcześnie, zwykle wieczorem dzień przed meczem, i głównie tam, gdzie nie płaci się podatku. Limity na meczach ITF są niskie, a bukmacherzy ograniczają konta, które wygrywają.
 
 Prawdziwy sprawdzian to zakładka **Historia**: każda prognoza jest zapisana przed meczem, a typ liczy się po kursie z chwili, gdy pierwszy raz się pojawił. Obok wyniku widać, czy kurs był lepszy od ostatniego przed startem.
 

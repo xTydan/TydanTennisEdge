@@ -150,10 +150,13 @@ def build(now: datetime, out: Path, models_dir: Path = MODELS, data: Path = DATA
     market.share_out(picks, lambda x: warsaw_date(x["starts"]))
     for x in sorted(picks, key=lambda x: -x["ev"])[:15]:
         LOG.info("pick: %s, %s - %s: %s at %s %s, value %+.0f%% (fair %.0f%%, model %.0f%%, market %.0f%%)", x["event"], x["name1"], x["name2"], x[f"name{x['side']}"], x["book"], x["odds"], *(100 * x[k] for k in ("ev", "fair", "model", "market")))
-    for x in j["picks"]:                                       # a new pick is stored with the stake that is shown
-        now_ = next((q for q in picks if str(q["mid"]) == str(x["mid"]) and x["at"] == iso(now)), None)
-        if now_:
-            x["units"], x["units_tax"] = now_["units"], now_["units_tax"]
+    fresh_units = {str(q["mid"]): q for q in picks}             # a new pick is stored with the stake that is shown
+    for x in j["picks"]:
+        q = fresh_units.get(str(x["mid"]))
+        if q and x["at"] == iso(now):
+            x["units"], x["units_tax"] = q["units"], q["units_tax"]
+        elif q and x.get("at_tax") == iso(now):
+            x["units_tax"] = q["units_tax"]
     # results
     since = done[done.day >= today - 12]
     results = {int(r.mid): dict(p1=int(r.p1), y=int(r.y), wo=int(r.wo), ret=int(r.ret), score=str(r.score or "")) for r in since.itertuples()}

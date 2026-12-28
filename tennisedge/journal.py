@@ -4,8 +4,9 @@ data/journal.json       matches of the last days (last forecast and prices befor
 data/matches/*.csv      one line per graded match, to check the model and later re-fit the mixture with the market
 
 A pick counts from the moment it first appears, at the price of that moment, whatever happens later. That is what somebody
-following the list would have got. `closing` compares it with the last price of Pinnacle (or, without one, of the others)
-before the start: above zero, the pick was bought cheaper than the market thought in the end.
+following the list would have got. The list after tax is stricter, so a pick may appear there later, when its price has gone up;
+it then has a price of its own (odds_tax, book_tax, at_tax). `closing` compares the price with the last market before the start:
+above zero, the pick was bought cheaper than the market thought in the end.
 """
 from __future__ import annotations
 
@@ -72,6 +73,8 @@ def record(j: dict[str, Any], match: dict[str, Any], pick: dict[str, Any] | None
         if match.get("market") is not None:
             mine["end"] = clean(match["market"] if mine["side"] == 1 else 1 - match["market"])
             mine["end_at"] = iso(now)
+        if pick and pick["taxed"] and not mine["taxed"] and pick["side"] == mine["side"]:
+            mine |= dict(taxed=True, odds_tax=pick["odds"], book_tax=pick["book"], ev_tax=pick["ev_tax"], units_tax=pick["units_tax"], at_tax=iso(now))
     elif pick:
         j["picks"].append({k: pick.get(k) for k in ("mid", "side", "book", "odds", "fair", "model", "market", "ev", "ev_tax", "units", "units_tax", "taxed")} | dict(
             event=match["event"], women=match["women"], surf=match["surf"], name1=match["name1"], name2=match["name2"], starts=match["starts"], at=iso(now), status="pending", live=True, last=pick["odds"],
@@ -105,8 +108,10 @@ def grade(j: dict[str, Any], results: dict[int, dict[str, Any]], now: datetime, 
             x.update(status="void", profit=0.0, profit_tax=0.0, score=e.get("score"))
         elif e.get("status") == "done":
             won = e["result"] == (1 if x["side"] == 1 else 0)
-            x.update(status="won" if won else "lost", score=e["score"], ret=e.get("ret", 0), profit=clean(x["odds"] - 1 if won else -1.0, 3), profit_tax=clean(x["odds"] * (1 - TAX) - 1 if won else -1.0, 3),
-                     closing=clean(x["odds"] * x["end"] - 1) if x.get("end") and x.get("end_at", "") > x["at"] else None)
+            taxed = x.get("odds_tax") or x["odds"]
+            against = lambda odds, since: clean(odds * x["end"] - 1) if x.get("end") and x.get("end_at", "") > since else None  # noqa: B023, E731
+            x.update(status="won" if won else "lost", score=e["score"], ret=e.get("ret", 0), profit=clean(x["odds"] - 1 if won else -1.0, 3), profit_tax=clean(taxed * (1 - TAX) - 1 if won else -1.0, 3),
+                     closing=against(x["odds"], x["at"]), closing_tax=against(taxed, x.get("at_tax") or x["at"]))
         else:
             continue
         x.pop("live", None)

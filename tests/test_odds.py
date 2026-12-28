@@ -136,6 +136,14 @@ def test_a_doubtful_quote_is_left_out():
     assert list(linked) == [2]
 
 
+def test_a_new_surname():
+    names = NAMES | {7: "Zuzanna Fabre", 8: "Zuzanna Costa"}
+    coming = pd.DataFrame(dict(mid=[20, 21], p1=[1, 3], p2=[7, 4]))
+    linked, left = fixtures.link(dict(a=[q("a", "Eklund-Dahl, Zuzanna", "Berg, Ada Maria", 2.5, 1.5)], b=[q("b", "Ada Maria Berg", "Zuzanna Costa")], c=[q("c", "Ada Berg", "Zuzanna Nowa")], d=[q("d", "Ada Maria Berg", "Hana Nowa")]), coming, names)
+    assert {k: [(o["book"], o["k1"]) for o in v] for k, v in linked.items()} == {20: [("a", 1.5)]}
+    assert {x.book for x in left} == {"b", "c", "d"}         # a known other person; an opponent that is not exactly the same; another first name
+
+
 def test_a_bookmaker_read_the_wrong_way_round_is_noticed():
     offer = lambda b, z: dict(book=b, k1=1.9 - 0.3 * z, k2=1.9 + 0.3 * z)  # noqa: E731
     model = {i: (1.0 if i % 2 else -1.5) for i in range(8)}

@@ -24,12 +24,15 @@ def match(model=0.6, **books):
     return dict(mid=1, model=model, state="pre", new=[False, False], odds=[dict(book=b, k1=k[0], k2=k[1]) for b, k in books.items()])
 
 
-def test_weights_move_with_time_but_keep_their_sum():
-    early, late = mk.at_hour(W, 30), mk.at_hour(W, 0.5)
+def test_weights_move_with_time():
+    early, middle, late = (mk.at_hour(W, h) for h in (30, mk.MIDDLE_HOURS, 0.5))
     for case in ("both", "sharp", "soft"):
-        assert sum(early[case]) == pytest.approx(sum(W[case])) == pytest.approx(sum(late[case]))
-        assert early[case][0] > W[case][0] > late[case][0]
-    assert mk.at_hour(W, None) == early and mk.at_hour(W, 12)["soft"] == pytest.approx(early["soft"])
+        assert middle[case] == pytest.approx(W[case]) and sum(late[case]) == pytest.approx(sum(W[case]))
+        assert early[case][0] == pytest.approx(mk.EARLY[0]) and sum(early[case][1:]) == pytest.approx(mk.EARLY[1])
+        path = [mk.at_hour(W, h)[case] for h in (1, 1.5, 2, 3, 5, 8, 12)]
+        assert all(a[0] < b[0] and sum(a[1:]) > sum(b[1:]) for a, b in zip(path, path[1:]))                       # the closer the start, the more the market counts
+    assert early["both"][1] / early["both"][2] == pytest.approx(W["both"][1] / W["both"][2])
+    assert mk.at_hour(W, None) == early and mk.at_hour(W | dict(soft=[0.9, 0.2]), 30)["soft"] == [0.9, 0.2]     # never less than learned
 
 
 def test_mix_uses_what_is_there():
@@ -125,6 +128,19 @@ def test_a_pick_counts_at_the_price_of_its_first_appearance(tmp_path):
     assert len(rows) == 1 and rows[0]["result"] == "1" and rows[0]["model"] == "0.6" and rows[0]["mid"] == "5"
     s = journal.summary(tmp_path / "m")
     assert s["matches"] == 1 and s["accuracy"] == 1 and s["priced"]["model"] == pytest.approx(-math.log(0.60), abs=1e-3)
+
+
+def test_a_pick_that_pays_after_tax_only_later_gets_that_price_there(tmp_path):
+    j = journal.load(tmp_path / "none.json")
+    journal.record(j, shown(), PICK | dict(odds=1.9, ev=0.083, ev_tax=-0.047, taxed=False, units=1.5, units_tax=0.0), NOW)
+    better = PICK | dict(odds=2.2, book="betfan", ev=0.254, ev_tax=0.104, taxed=True, units=3.0, units_tax=1.2)
+    journal.record(j, shown(market=0.52), better, NOW + timedelta(hours=2))
+    journal.record(j, shown(market=0.54), better | dict(odds=2.4), NOW + timedelta(hours=4))
+    x, = j["picks"]
+    assert (x["odds"], x["units"], x["odds_tax"], x["book_tax"], x["units_tax"], x["at_tax"]) == (1.9, 1.5, 2.2, "betfan", 1.2, "2026-12-28T20:00:00Z")
+    journal.grade(j, {5: dict(p1=1, y=1, wo=0, ret=0, score="6-4 6-4")}, NOW + timedelta(days=1), tmp_path / "m")
+    assert x["profit"] == 0.9 and x["profit_tax"] == pytest.approx(2.2 * 0.88 - 1, abs=1e-3)
+    assert x["closing"] == pytest.approx(1.9 * 0.54 - 1, abs=1e-4) and x["closing_tax"] == pytest.approx(2.2 * 0.54 - 1, abs=1e-4)
 
 
 def test_walkovers_and_matches_that_never_were(tmp_path):
