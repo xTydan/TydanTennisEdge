@@ -55,10 +55,10 @@ def test_etoto_and_betfan():
 def test_groups_of_categories():
     kids = [dict(categoryId=399, categoryName="WTA"), dict(categoryId=400, categoryName="ITF Mężczyźni", children=[dict(categoryId=900, categoryName="ITF M15 Town")]), dict(categoryId=401, categoryName="ITF Kobiety")]
     tree = dict(data=dict(categories=[dict(categoryId=1, categoryName="Piłka nożna", children=[]), dict(categoryId=5, categoryName="Tenis", children=kids)]))
-    assert odds.tennis_groups(tree) == {400: "ITF Mężczyźni", 401: "ITF Kobiety"}
+    assert odds.tennis_groups(tree) == {400: "ITF Mężczyźni", 401: "ITF Kobiety"}                 # the other tours are left out
     flat = dict(data=[dict(categoryId=5, categoryName="Tenis", parentCategory=0)] + [dict(categoryId=k["categoryId"], categoryName=k["categoryName"], parentCategory=5) for k in kids])
     assert list(odds.tennis_groups(flat)) == [400, 401] and odds.tennis_groups(dict(data=[])) == {}
-    assert odds.tennis_groups(dict(data=[dict(categoryId=5, categoryName="Tenis", children=[dict(categoryId=7, categoryName="Turnieje")])])) == {7: "Turnieje"}
+    assert odds.tennis_groups(dict(data=[dict(categoryId=5, categoryName="Tenis", children=[dict(categoryId=7, categoryName="Tunezja"), dict(categoryId=8, categoryName="UTR [K]")])])) == {7: "Tunezja"}
 
 
 def test_lvbet():
@@ -88,10 +88,10 @@ def test_one_broken_source_does_not_stop_the_others(monkeypatch):
 
     def changed(*_):
         raise KeyError("data")
-    monkeypatch.setattr(odds, "SOURCES", dict(superbet=refused, etoto=changed, unibet=lambda *_: good, pinnacle=lambda *_: []))
+    monkeypatch.setattr(odds, "SOURCES", dict(superbet=refused, lvbet=changed, etoto=lambda *_: None, unibet=lambda *_: good, pinnacle=lambda *_: []))
     quotes, errors = odds.read_all(NOW)
     assert [q.home for q in quotes["unibet"]] == ["Ada Berg"]                    # the other one is too far away
-    assert errors["superbet"] == "HTTP 403" and "KeyError" in errors["etoto"] and errors["pinnacle"]
+    assert errors["superbet"] == "HTTP 403" and "KeyError" in errors["lvbet"] and errors["pinnacle"] and "etoto" not in errors       # no ITF matches now is no error
 
 
 def test_an_unknown_form_is_described_without_its_content():

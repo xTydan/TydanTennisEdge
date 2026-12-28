@@ -40,6 +40,7 @@ BOOKS = {b.key: b for b in (
     Book("superbet", "Superbet", True, "https://superbet.pl/zaklady-bukmacherskie/tenis"),
     Book("lvbet", "LV BET", True, "https://lvbet.pl/pl/zaklady-bukmacherskie/tenis"),
     Book("betfan", "Betfan", True, "https://betfan.pl/lista-zakladow"),
+    Book("fuksiarz", "Fuksiarz", True, "https://fuksiarz.pl/zaklady-bukmacherskie/tenis/"),
     Book("etoto", "Etoto", True, "https://www.etoto.pl/tenis/"),
     Book("unibet", "Unibet", False, "https://www.unibet.com/betting/sports/filter/tennis"),
     Book("pinnacle", "Pinnacle", False, "https://www.pinnacle.com/en/tennis/matchups/"),
@@ -177,39 +178,53 @@ def parse_pinnacle(matchups: Any, markets: Any) -> list[Quote]:
 WINNER = re.compile(r"^(zwyci[eę]zca( meczu| spotkania)?|wynik( meczu)?|mecz|kto wygra( mecz)?|(match )?(winner|result)|1-2|12)$", re.I)
 
 
-def etoto(web: Web, now: datetime, until: datetime) -> list[Quote]:
-    base = "https://api.etoto.pl/rest/market/categories"
-    groups = tennis_groups(web.json(base))
-    LOG.info("etoto groups: %s", groups)
-    return parse_games("etoto", web.json(f"{base}/multi/{','.join(map(str, groups)) or 5}/events", gamesClass="major"))
-
-
-def betfan(web: Web, now: datetime, until: datetime) -> list[Quote]:
-    base = "https://api-v2.betfan.pl/api/v1/market/categories/"
-    groups = tennis_groups(web.json(base + "all"))
-    LOG.info("betfan groups: %s", groups)
-    out, answers = [], []
-    for number in groups:
-        answers.append(web.json(f"{base}{number}/events"))
-        out += parse_games("betfan", answers[-1])
-    web.last = answers or web.last
+def shop(book: str, web: Web, tree: str, events: str) -> list[Quote] | None:
+    """Betfan, Fuksiarz and Etoto have the same software: a tree of categories and the events of any of them."""
+    groups = list(tennis_groups(web.json(tree)).items())
+    LOG.info("%s: %s groups that may be ITF: %s", book, len(groups), ", ".join(name for _, name in groups[:40]))
+    if not groups:
+        return None
+    out = []
+    for i in range(0, len(groups), 40):
+        out += parse_games(book, web.json(events.format(",".join(str(n) for n, _ in groups[i:i + 40])), gamesClass="major"))
     return out
 
 
+def betfan(web: Web, now: datetime, until: datetime) -> list[Quote] | None:
+    base = "https://api-v2.betfan.pl/api/v1/market/categories/"
+    try:
+        return shop("betfan", web, base + "all", base + "multi/{}/events")
+    except OddsError as exc:
+        LOG.info("betfan multi: %s", exc)
+    return [q for n in list(tennis_groups(web.json(base + "all")))[:40] for q in parse_games("betfan", web.json(f"{base}{n}/events"))]
+
+
+def fuksiarz(web: Web, now: datetime, until: datetime) -> list[Quote] | None:
+    base = "https://fuksiarz.pl/rest/market/categories"
+    return shop("fuksiarz", web, base, base + "/multi/{}/events")
+
+
+def etoto(web: Web, now: datetime, until: datetime) -> list[Quote] | None:
+    base = "https://api.etoto.pl/rest/market/categories"
+    return shop("etoto", web, base, base + "/multi/{}/events")
+
+
+OTHER_TOURS = re.compile(r"\b(atp|wta|utr|challenger|united cup|davisa?|king cup|laver|hopman|szlem|slam|olimp|debel|mikst|specjaln|długoterm)", re.I)
+
+
 def tennis_groups(tree: Any) -> dict[int, str]:
-    """Numbers and names of the ITF groups, or of all tennis groups when none is called so."""
+    """Numbers and names of the groups with ITF matches: some call them ITF, some have one for every country."""
     nodes = [c for c in dicts(tree) if c.get("categoryId") and c.get("categoryName")]
     root = next((c for c in nodes if str(c["categoryName"]).strip().lower() == "tenis"), None)
     if not root:
         return {}
     up = ("parentCategory", "parentId", "parentCategoryId")
     kids = root.get("children") or [c for c in nodes if any(c.get(k) == root["categoryId"] for k in up)]
-    itf = [c for c in kids if re.search(r"\bitf\b", str(c["categoryName"]), re.I)]
-    return dict([(int(c["categoryId"]), str(c["categoryName"])) for c in itf or kids][:10])
+    return {int(c["categoryId"]): str(c["categoryName"]) for c in kids if not OTHER_TOURS.search(str(c["categoryName"]))}
 
 
 def parse_games(book: str, d: Any) -> list[Quote]:
-    """Etoto and Betfan have the same software: events with two participants and games, games with outcomes."""
+    """Events with two participants and games, games with outcomes."""
     out = []
     for e in dicts(d):
         games = e.get("eventGames") or e.get("games")
@@ -228,29 +243,9 @@ def parse_games(book: str, d: Any) -> list[Quote]:
 
 
 def lvbet(web: Web, now: datetime, until: datetime) -> list[Quote]:
-    base, day = "https://offer.lvbet.pl/client-api/", "%Y-%m-%d %H:%M"
-    for version in ("v5", "v4"):
-        try:
-            d = web.json(f"{base}{version}/matches/competition-view/", lang="pl", sports_groups_ids=4, date_from=now.strftime(day), date_to=until.strftime(day))
-            LOG.info("lvbet %s: %s; markets: %s", version, shape(d)[:700], dict(market_names(d).most_common(8)))
-            got = parse_lvbet(d.get("matches"), d.get("primary_column_markets"))
-            if got:
-                return got
-        except (OddsError, AttributeError) as exc:
-            LOG.info("lvbet %s: %s", version, exc)
-    matches = [e for e in web.json(base + "v5/matches", is_live="false", sports_groups_ids=4) or [] if e.get("home") and e.get("away") and (parse_time(e.get("date")) or until) < until]
-    ids = [e["match_id"] for e in matches]
-    LOG.info("lvbet: %s matches, %s", len(ids), [(e["match_id"], *e["home"], *e["away"], e["date"]) for e in matches[:3]])
-    markets = []
-    for address, more in (("v5/markets/search/", {}), ("v5/matches/primary-column-markets/", {}), ("v5/matches/primary-column-markets/", dict(lang="pl", country="pl"))):
-        try:
-            markets = web.json(base + address, matches_ids=ids[:20], **more) or []
-            LOG.info("lvbet %s: %s; markets: %s", address, shape(markets)[:700], dict(market_names(markets).most_common(8)))
-            if parse_lvbet(matches, markets):
-                break
-        except OddsError as exc:
-            LOG.info("lvbet %s: %s", address, exc)
-    return parse_lvbet(matches, markets)
+    day = "%Y-%m-%d %H:%M"
+    d = web.json("https://offer.lvbet.pl/client-api/v5/matches/competition-view/", lang="pl", sports_groups_ids=4, date_from=now.strftime(day), date_to=until.strftime(day)) or {}
+    return parse_lvbet(d.get("matches"), d.get("primary_column_markets"))
 
 
 def parse_lvbet(matches: Any, markets: Any) -> list[Quote]:
@@ -267,7 +262,8 @@ def parse_lvbet(matches: Any, markets: Any) -> list[Quote]:
     return [q for q in out if q]
 
 
-SOURCES: dict[str, Callable[[Web, datetime, datetime], list[Quote]]] = {"superbet": superbet, "lvbet": lvbet, "betfan": betfan, "etoto": etoto, "unibet": kambi, "pinnacle": pinnacle}
+# every reader returns the quotes it found, or None when the bookmaker has no ITF matches at the moment
+SOURCES: dict[str, Callable[[Web, datetime, datetime], list[Quote] | None]] = {"superbet": superbet, "lvbet": lvbet, "betfan": betfan, "fuksiarz": fuksiarz, "etoto": etoto, "unibet": kambi, "pinnacle": pinnacle}
 
 
 def shape(x: Any, depth: int = 5) -> str:
@@ -290,10 +286,10 @@ def read_all(now: datetime, ahead: timedelta = timedelta(hours=60)) -> tuple[dic
     web, quotes, errors = Web(), {}, {}
     for key, read in SOURCES.items():
         try:
-            got = [q for q in read(web, now, now + ahead) if now - timedelta(minutes=30) <= q.starts <= now + ahead]
-            quotes[key] = got
-            if not got:
-                errors[key] = "brak kursów"
+            found = read(web, now, now + ahead)
+            quotes[key] = [q for q in found or [] if now - timedelta(minutes=30) <= q.starts <= now + ahead]
+            if found is not None and not quotes[key]:
+                errors[key] = "odpowiada, ale bez kursów"
                 LOG.info("%s answers in this form: %s; markets: %s", key, shape(web.last)[:900], dict(market_names(web.last).most_common(12)))
         except OddsError as exc:
             errors[key] = str(exc)

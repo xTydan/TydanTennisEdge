@@ -115,7 +115,7 @@ def build(now: datetime, out: Path, models_dir: Path = MODELS, data: Path = DATA
         linked = {mid: [o for o in v if o["book"] != key] for mid, v in linked.items()}
     for key, book in odds.BOOKS.items():
         n = sum(any(o["book"] == key for o in v) for v in linked.values())
-        src.add(book.name, n > 0, errors[key] if key in errors and not n else f"kursy na {n} meczów ITF")
+        src.add(book.name, key not in errors, errors.get(key) or (f"kursy na {n} meczów ITF" if n else "nie ma teraz meczów ITF"))
     serve = usual_serve(c) + cs.serve_1.to_numpy(float) + cs.serve_2.to_numpy(float) if len(c) else []
     careers = pl.Careers(done, {*c.p1, *c.p2}, names, nations, today)
     playable = {k for k, b in odds.BOOKS.items() if b.polish}
