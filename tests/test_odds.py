@@ -1,0 +1,106 @@
+"""Reading bookmakers' answers (shortened and with invented names) and finding the right match for them."""
+from datetime import datetime, timedelta, timezone
+
+import pandas as pd
+import pytest
+
+from tennisedge import fixtures, odds
+
+NOW = datetime(2026, 12, 28, 18, 0, tzinfo=timezone.utc)
+LATER = "2026-12-29T10:00:00Z"
+
+
+def test_a_quote_must_make_sense():
+    assert odds.quote("x", "Ada Berg", "Bea Costa", LATER, 1.5, 2.6)
+    for bad in (("Ada Berg", "Bea Costa", LATER, 1.5, None), ("Ada Berg", "", LATER, 1.5, 2.6), ("A Berg/C Dahl", "B Costa/E Fabre", LATER, 1.5, 2.6), ("Ada Berg", "Bea Costa", None, 1.5, 2.6),
+                ("Ada Berg", "Bea Costa", LATER, 1.0, 9.0), ("Ada Berg", "Bea Costa", LATER, 3.0, 2.9), ("Ada Berg", "Bea Costa", LATER, 1.2, 1.3)):
+        assert odds.quote("x", *bad) is None
+
+
+def test_superbet():
+    e = dict(eventId=1, matchName="Ada Berg·Bea Costa", matchDate="2026-12-29 10:00:00", utcDate=LATER, odds=[dict(code="1", price=1.29, marketName="Zwycięzca"), dict(code="2", price=3.0, marketName="Zwycięzca")])
+    q, = odds.parse_superbet(dict(data=[e, e | dict(odds=[]), e | dict(matchName="A Berg/C Dahl·B Costa/E Fabre")]))
+    assert (q.home, q.away, q.k1, q.k2, q.starts.hour) == ("Ada Berg", "Bea Costa", 1.29, 3.0, 10)
+
+
+def test_kambi():
+    offer = dict(betOfferType=dict(id=2), outcomes=[dict(type="OT_TWO", odds=2500, status="OPEN"), dict(type="OT_ONE", odds=1500, status="OPEN")])
+    e = dict(event=dict(id=5, homeName="Berg, Ada", awayName="Costa, Bea", start=LATER, state="NOT_STARTED", group="ITF"), betOffers=[dict(betOfferType=dict(id=6), outcomes=[]), offer])
+    q, = odds.parse_kambi(dict(events=[e, e | dict(event=e["event"] | dict(state="STARTED"))]))
+    assert (q.k1, q.k2, q.book) == (1.5, 2.5, "unibet")
+
+
+def test_pinnacle():
+    league = dict(name="ITF Women Town")
+    people = [dict(alignment="away", name="Bea Costa"), dict(alignment="home", name="Ada Berg")]
+    base = dict(id=7, type="matchup", startTime=LATER, league=league, participants=people, parentId=None, isLive=False)
+    prices = [dict(matchupId=7, type="moneyline", period=0, status="open", prices=[dict(designation="home", price=-150), dict(designation="away", price=130)]),
+              dict(matchupId=7, type="moneyline", period=1, prices=[dict(designation="home", price=-110), dict(designation="away", price=-110)]), dict(matchupId=8, type="spread", period=0, prices=[])]
+    q, = odds.parse_pinnacle([base, base | dict(id=8), base | dict(id=7, isLive=True), base | dict(id=7, parentId=3)], prices)
+    assert q.home == "Ada Berg" and q.k1 == pytest.approx(1.667, abs=1e-3) and q.k2 == 2.3
+    assert odds.decimal(None) is None and odds.decimal(100) == 2 and odds.decimal(-200) == 1.5
+
+
+def test_etoto_and_lvbet():
+    e = dict(eventId=9, eventName="Berg A. - Costa B.", eventStart=1798538400000, category3Name="ITF", eventGames=[dict(gameName="Suma gemów", outcomes=[dict(outcomeOdds=1.8), dict(outcomeOdds=1.9)]),
+                                                                                                                      dict(gameName="Zwycięzca meczu", outcomes=[dict(outcomeName="1", outcomeOdds=1.4), dict(outcomeName="2", outcomeOdds=2.7)])])
+    q, = odds.parse_etoto(dict(data=[e, e | dict(eventName="ITF - zwycięzca turnieju - Town")]))
+    assert (q.k1, q.k2) == (1.4, 2.7) and q.starts.year == 2026
+    x = dict(match_id="b:1", home=["Ada Berg"], away=["Bea Costa"], date="2026-12-29T10:00:00+00:00", primary_column_markets=[dict(name="Zwycięzca", selections=[dict(name="1", rate=dict(decimal=1.45)), dict(name="2", rate=dict(decimal="2.65"))])])
+    q, = odds.parse_lvbet([x, x | dict(primary_column_markets=[])])
+    assert (q.home, q.k2) == ("Ada Berg", 2.65)
+
+
+def test_empty_answers_do_not_break_anything():
+    for parse in (odds.parse_superbet, odds.parse_kambi, odds.parse_etoto, odds.parse_lvbet):
+        assert parse(None) == [] and parse({}) == []
+    assert odds.parse_pinnacle(None, None) == []
+
+
+def test_one_broken_source_does_not_stop_the_others(monkeypatch):
+    good = [odds.quote("unibet", "Ada Berg", "Bea Costa", NOW + timedelta(hours=5), 1.5, 2.5), odds.quote("unibet", "Cleo Dahl", "Dora Eklund", NOW + timedelta(days=9), 1.5, 2.5)]
+
+    def refused(*_):
+        raise odds.OddsError("HTTP 403")
+
+    def changed(*_):
+        raise KeyError("data")
+    monkeypatch.setattr(odds, "SOURCES", dict(superbet=refused, etoto=changed, unibet=lambda *_: good, pinnacle=lambda *_: []))
+    quotes, errors = odds.read_all(NOW)
+    assert [q.home for q in quotes["unibet"]] == ["Ada Berg"]                    # the other one is too far away
+    assert errors["superbet"] == "HTTP 403" and "KeyError" in errors["etoto"] and errors["pinnacle"]
+
+
+def test_an_unknown_form_is_described_without_its_content():
+    x = dict(data=[dict(eventName="Ada - Bea", eventGames=[dict(gameName="Kto wygra", outcomes=[dict(outcomeOdds=1.5)])]), dict(eventName="Cleo - Dora", eventGames=[dict(gameName="Kto wygra", outcomes=[])])])
+    assert odds.shape(x) == "{data: [2 x {eventName: str, eventGames: [1 x {gameName: str, outcomes: [1]}]}]}" and "Ada" not in odds.shape(x, 9)
+    assert odds.market_names(x) == {"Kto wygra": 2} and odds.shape(None) == "NoneType" and not odds.market_names(None)
+
+
+# ---------------------------------------------------------------- quotes and draws
+NAMES = {1: "Ada Maria Berg", 2: "Bea COSTA", 3: "Cleo Dahl", 4: "Ada Eklund", 5: "Bea Costa-Fabre", 6: "Iga Dahl"}
+COMING = pd.DataFrame(dict(mid=[10, 11, 12], p1=[1, 3, 4], p2=[2, 4, 5]))
+
+
+def q(book, home, away, k1=1.5, k2=2.5, hours=16):
+    return odds.quote(book, home, away, NOW + timedelta(hours=hours), k1, k2)
+
+
+def test_quotes_find_their_match():
+    linked, left = fixtures.link(dict(a=[q("a", "Costa, Bea", "Berg, Ada", 2.5, 1.5), q("a", "Iga Dahl", "Ada Eklund")], b=[q("b", "Ada Berg", "Bea Costa"), q("b", "Nobody Known", "Bea Costa")]), COMING, NAMES)
+    assert [(o["book"], o["k1"], o["k2"]) for o in linked[10]] == [("a", 1.5, 2.5), ("b", 1.5, 2.5)]       # always in the order of the draw
+    assert set(linked) == {10} and {x.home for x in left} == {"Iga Dahl", "Nobody Known"}
+
+
+def test_a_doubtful_quote_is_left_out():
+    twins = pd.DataFrame(dict(mid=[1, 2], p1=[1, 1], p2=[2, 5]))
+    linked, left = fixtures.link(dict(a=[q("a", "Ada Berg", "B Costa")]), twins, NAMES)
+    assert not linked and len(left) == 1
+    linked, _ = fixtures.link(dict(a=[q("a", "Ada Maria Berg", "Bea Costa-Fabre")]), twins, NAMES)
+    assert list(linked) == [2]
+
+
+def test_start_time():
+    offers = [dict(starts=NOW + timedelta(hours=h)) for h in (-20, 10, 10, 12)]
+    assert fixtures.start_time(offers, NOW) == NOW + timedelta(hours=10)
+    assert fixtures.start_time([], NOW) is None

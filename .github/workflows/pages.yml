@@ -1,0 +1,91 @@
+name: Refresh
+
+# Reads results, draws and bookmakers' prices, forecasts the coming matches and publishes the page. ITF matches are played around
+# the clock, so this runs every half an hour, day and night. GitHub starts scheduled runs only a few times a day, whatever the
+# schedule says; therefore every refresh orders the next one through timer.yml and the schedule only restarts a broken chain.
+on:
+  push:
+    branches: [main]
+    paths: ["tennisedge/**", "web/**", "models/**", "requirements.txt", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+  schedule:
+    - cron: "11,41 * * * *"             # not on the full hour, when GitHub is busiest
+
+concurrency:
+  group: refresh
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - id: year
+        run: echo "now=$(date -u +%Y)" >> "$GITHUB_OUTPUT"
+      - name: Finished seasons
+        uses: actions/cache@v4
+        with:
+          path: cache/past
+          key: past-${{ steps.year.outputs.now }}-${{ hashFiles('tennisedge/archive.py') }}
+          restore-keys: past-
+      - name: Files of this season and the record since its last commit
+        uses: actions/cache/restore@v4
+        with:
+          path: cache/now
+          key: now-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: now-
+      - name: Forecast
+        id: build
+        run: python -m tennisedge.build --out site
+      - name: Keep the files for the next run
+        uses: actions/cache/save@v4
+        with:
+          path: cache/now
+          key: now-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Commit the record (twice a day)
+        if: steps.build.outputs.commit == 'true' && github.ref == 'refs/heads/main'
+        continue-on-error: true              # it is also in the cache, the next refresh tries again
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet && exit 0
+          git commit -m "Record of forecasts [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  next:
+    needs: [build, deploy]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run timer.yml --repo "$GITHUB_REPOSITORY" --ref main -f minutes=24
