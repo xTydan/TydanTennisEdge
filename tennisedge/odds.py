@@ -1,8 +1,8 @@
 """Bookmakers' prices for coming tennis matches: who wins.
 
-Only pages that answer everybody are read, without keys, logins or detours around protections: the public offers of four Polish
-bookmakers where one can bet (Superbet, LV BET, Betfan, Etoto), and Unibet and Pinnacle to compare with. Pinnacle has the
-lowest margin and the best informed prices, so it says most about the real chance.
+Only pages that answer everybody are read, without keys, logins or detours around protections: the public offers of five Polish
+bookmakers where one can bet (Superbet, Betfan, Fuksiarz, LV BET, Etoto), and Unibet and Pinnacle to compare with. Pinnacle has
+the lowest margin and the best informed prices, so it says most about the real chance.
 
     python -m tennisedge.odds        prints what every source offers at the moment
 """
@@ -178,35 +178,32 @@ def parse_pinnacle(matchups: Any, markets: Any) -> list[Quote]:
 WINNER = re.compile(r"^(zwyci[eę]zca( meczu| spotkania)?|wynik( meczu)?|mecz|kto wygra( mecz)?|(match )?(winner|result)|1-2|12)$", re.I)
 
 
-def shop(book: str, web: Web, tree: str, events: str) -> list[Quote] | None:
-    """Betfan, Fuksiarz and Etoto have the same software: a tree of categories and the events of any of them."""
-    groups = list(tennis_groups(web.json(tree)).items())
-    LOG.info("%s: %s groups that may be ITF: %s", book, len(groups), ", ".join(name for _, name in groups[:40]))
+def shop(book: str, web: Web, tree: str, events: str, together: int) -> list[Quote] | None:
+    """Betfan, Fuksiarz and Etoto have the same software: a tree of categories and the events of any of them. `together`: how many
+    groups one request may ask for."""
+    groups = tennis_groups(web.json(tree))
+    LOG.info("%s: groups that may be ITF: %s", book, ", ".join(groups.values()) or "none")
     if not groups:
         return None
-    out = []
-    for i in range(0, len(groups), 40):
-        out += parse_games(book, web.json(events.format(",".join(str(n) for n, _ in groups[i:i + 40])), gamesClass="major"))
+    numbers, out = [str(n) for n in groups][:60], []
+    for i in range(0, len(numbers), together):
+        out += parse_games(book, web.json(events.format(",".join(numbers[i:i + together]))))
     return out
 
 
 def betfan(web: Web, now: datetime, until: datetime) -> list[Quote] | None:
     base = "https://api-v2.betfan.pl/api/v1/market/categories/"
-    try:
-        return shop("betfan", web, base + "all", base + "multi/{}/events")
-    except OddsError as exc:
-        LOG.info("betfan multi: %s", exc)
-    return [q for n in list(tennis_groups(web.json(base + "all")))[:40] for q in parse_games("betfan", web.json(f"{base}{n}/events"))]
+    return shop("betfan", web, base + "all", base + "{}/events", 1)
 
 
 def fuksiarz(web: Web, now: datetime, until: datetime) -> list[Quote] | None:
     base = "https://fuksiarz.pl/rest/market/categories"
-    return shop("fuksiarz", web, base, base + "/multi/{}/events")
+    return shop("fuksiarz", web, base, base + "/multi/{}/events?gamesClass=major", 40)
 
 
 def etoto(web: Web, now: datetime, until: datetime) -> list[Quote] | None:
     base = "https://api.etoto.pl/rest/market/categories"
-    return shop("etoto", web, base, base + "/multi/{}/events")
+    return shop("etoto", web, base, base + "/multi/{}/events?gamesClass=major", 40)
 
 
 OTHER_TOURS = re.compile(r"\b(atp|wta|utr|challenger|united cup|davisa?|king cup|laver|hopman|szlem|slam|olimp|debel|mikst|specjaln|długoterm)", re.I)
@@ -220,7 +217,7 @@ def tennis_groups(tree: Any) -> dict[int, str]:
         return {}
     up = ("parentCategory", "parentId", "parentCategoryId")
     kids = root.get("children") or [c for c in nodes if any(c.get(k) == root["categoryId"] for k in up)]
-    return {int(c["categoryId"]): str(c["categoryName"]) for c in kids if not OTHER_TOURS.search(str(c["categoryName"]))}
+    return {int(c["categoryId"]): str(c["categoryName"]) for c in kids if c.get("eventsCount", 1) and not OTHER_TOURS.search(str(c["categoryName"]))}
 
 
 def parse_games(book: str, d: Any) -> list[Quote]:

@@ -61,6 +61,19 @@ def test_groups_of_categories():
     assert odds.tennis_groups(dict(data=[dict(categoryId=5, categoryName="Tenis", children=[dict(categoryId=7, categoryName="Tunezja"), dict(categoryId=8, categoryName="UTR [K]")])])) == {7: "Tunezja"}
 
 
+def test_only_groups_with_matches_are_asked_for():
+    asked = []
+
+    class Web(odds.Web):
+        def json(self, url, **params):
+            asked.append(url)
+            names = ("Tunezja", "WTA", "Maroko", "Indie")
+            return dict(data=[dict(categoryId=5, categoryName="Tenis", parentCategory=0)] + [dict(categoryId=10 + i, categoryName=n, parentCategory=5, eventsCount=i) for i, n in enumerate(names)]) if url.endswith("tree") else {}
+    assert odds.shop("betfan", Web(), "tree", "{}/events", 1) == [] and asked == ["tree", "12/events", "13/events"]
+    asked.clear()
+    assert odds.shop("etoto", Web(), "tree", "{}/events", 40) == [] and asked == ["tree", "12,13/events"]
+
+
 def test_lvbet():
     x = dict(match_id="m:1", home=["Ada Berg"], away=["Bea Costa"], date="2026-12-29T10:00:00+00:00")
     market = dict(match_id="m:1", name="Zwycięzca", label="Match Winner", state=dict(status="open"), selections=[dict(name="Ada Berg", rate=dict(decimal=1.45)), dict(name="Bea Costa", rate=dict(decimal="2.65"))])

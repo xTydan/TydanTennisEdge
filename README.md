@@ -43,10 +43,10 @@ Prawdziwy sprawdzian to zakładka **Historia**: każda prognoza jest zapisana pr
 | Co | Źródło |
 |---|---|
 | Wyniki, drabinki, statystyki serwisu, dawne kursy od 2017 r. | projekt [scottypbets2-del/tennis](https://github.com/scottypbets2-del/tennis), który czyta drabinki ITF co ok. 30 minut |
-| Bieżące kursy, u których można grać | Superbet, LV BET, Etoto |
+| Bieżące kursy, u których można grać | Superbet, Betfan, Fuksiarz, LV BET, Etoto (gdy ma mecze ITF) |
 | Bieżące kursy do porównania | Pinnacle, Unibet |
 
-Żadne źródło nie wymaga klucza ani logowania. Bukmacherzy, którzy nie wpuszczają automatów (STS, Fortuna, Betclic, forBET), są pominięci. Pobrane pliki leżą tylko w pamięci podręcznej GitHub Actions, w repozytorium są prognozy i wyniki.
+Żadne źródło nie wymaga klucza ani logowania. Bukmacherzy, którzy nie wpuszczają automatów (STS, Fortuna, Betclic, forBET), są pominięci. Ich kurs można sprawdzić ręcznie: przy każdym typie jest najniższy kurs, przy którym jeszcze warto grać. Pobrane pliki leżą tylko w pamięci podręcznej GitHub Actions, w repozytorium są prognozy i wyniki.
 
 Gdyby projekt z drabinkami przestał działać, strona pokaże to na zakładce Model i nie będzie nowych meczów. Do wymiany jest wtedy jeden plik, `tennisedge/archive.py`.
 
