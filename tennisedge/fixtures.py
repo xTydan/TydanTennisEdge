@@ -1,7 +1,8 @@
 """Which draw match does a bookmaker's quote belong to? Both players must be the same, so spelling may differ freely."""
 from __future__ import annotations
 
-from collections import defaultdict
+import math
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from statistics import median
 from typing import Any
@@ -51,7 +52,23 @@ def start_time(offers: list[dict[str, Any]], now: datetime) -> datetime | None:
     return datetime.fromtimestamp(median(t.timestamp() for t in ahead), tz=times[0].tzinfo).replace(second=0, microsecond=0) if times else None
 
 
-def report_left(left: list[Quote]) -> None:
+def turned_books(linked: dict[int, list[dict[str, Any]]], model: dict[int, float]) -> set[str]:
+    """Bookmakers whose favourites are mostly the outsiders of the model (`model`: log-odds of the first player). No market is that
+    wrong: the two players were mixed up while reading, so nothing of this bookmaker may be used."""
+    n: Counter[str] = Counter()
+    together: Counter[str] = Counter()
+    for mid, offers in linked.items():
+        for o in offers if mid in model else []:
+            n[o["book"]] += 1
+            together[o["book"]] += math.log(o["k2"] / o["k1"]) * model[mid]
+    return {b for b in n if n[b] >= 6 and together[b] < 0}
+
+
+def report_left(left: list[Quote], each: int = 4) -> None:
     """Names that did not fit any draw, for the log: most of them belong to other tours or to draws that are not out yet."""
-    for q in left[:12]:
-        LOG.info("no draw: %s %s %s - %s (%s)", q.book, iso(q.starts), q.home, q.away, q.event)
+    seen: Counter[str] = Counter()
+    for q in left:
+        seen[q.book] += 1
+        if seen[q.book] <= each:
+            LOG.info("no draw: %s %s %s - %s (%s)", q.book, iso(q.starts), q.home, q.away, q.event)
+    LOG.info("quotes without a draw: %s", dict(seen))

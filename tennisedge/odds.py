@@ -1,8 +1,8 @@
 """Bookmakers' prices for coming tennis matches: who wins.
 
-Only pages that answer everybody are read, without keys, logins or detours around protections: the public offers of three
-Polish bookmakers where one can bet (Superbet, LV BET, Etoto), and Unibet and Pinnacle to compare with. Pinnacle has the lowest
-margin and the best informed prices, so it says most about the real chance.
+Only pages that answer everybody are read, without keys, logins or detours around protections: the public offers of four Polish
+bookmakers where one can bet (Superbet, LV BET, Betfan, Etoto), and Unibet and Pinnacle to compare with. Pinnacle has the
+lowest margin and the best informed prices, so it says most about the real chance.
 
     python -m tennisedge.odds        prints what every source offers at the moment
 """
@@ -12,14 +12,14 @@ import logging
 import re
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import requests
 
-from .common import LOG, USER_AGENT, clean, iso, parse_time, utcnow
+from .common import LOG, USER_AGENT, clean, iso, parse_time, same_person, utcnow
 
 TIMEOUT = 40
 
@@ -39,7 +39,8 @@ class Book:
 BOOKS = {b.key: b for b in (
     Book("superbet", "Superbet", True, "https://superbet.pl/zaklady-bukmacherskie/tenis"),
     Book("lvbet", "LV BET", True, "https://lvbet.pl/pl/zaklady-bukmacherskie/tenis"),
-    Book("etoto", "Etoto", True, "https://www.etoto.pl/zaklady-bukmacherskie/tenis"),
+    Book("betfan", "Betfan", True, "https://betfan.pl/lista-zakladow"),
+    Book("etoto", "Etoto", True, "https://www.etoto.pl/tenis/"),
     Book("unibet", "Unibet", False, "https://www.unibet.com/betting/sports/filter/tennis"),
     Book("pinnacle", "Pinnacle", False, "https://www.pinnacle.com/en/tennis/matchups/"),
 )}
@@ -68,6 +69,25 @@ def quote(book: str, home: Any, away: Any, starts: Any, k1: Any, k2: Any, event:
     if not home or not away or not at or "/" in home + away or "&" in home + away or not (a > 1 and b > 1) or not 0.97 <= 1 / a + 1 / b <= 1.25:
         return None
     return Quote(book, home, away, at, round(a, 3), round(b, 3), str(event or ""), str(id or ""))
+
+
+def prices(outcomes: list[tuple[Any, Any]], home: Any, away: Any) -> tuple[Any, Any]:
+    """Prices of home and away. The order of the outcomes counts, unless their names say that it is the other way round."""
+    if len(outcomes) != 2:
+        return None, None
+    (first, k1), (second, k2) = outcomes
+    turned = str(first).strip() == "2" and str(second).strip() == "1" or same_person(first, away) and same_person(second, home) and not (same_person(first, home) and same_person(second, away))
+    return (k2, k1) if turned else (k1, k2)
+
+
+def dicts(x: Any) -> Iterator[dict[str, Any]]:
+    """All objects in an answer, however deep they lie."""
+    if isinstance(x, dict):
+        yield x
+        x = list(x.values())
+    for v in x if isinstance(x, list) else []:
+        if isinstance(v, (dict, list)):
+            yield from dicts(v)
 
 
 # ---------------------------------------------------------------- reading
@@ -153,46 +173,78 @@ def parse_pinnacle(matchups: Any, markets: Any) -> list[Quote]:
     return [q for q in out if q]
 
 
-WINNER = re.compile(r"^(zwyci[eę]zca( meczu| spotkania)?|wynik( meczu)?|mecz|kto wygra( mecz)?|match winner|winner|1-2|12)$", re.I)
+WINNER = re.compile(r"^(zwyci[eę]zca( meczu| spotkania)?|wynik( meczu)?|mecz|kto wygra( mecz)?|(match )?(winner|result)|1-2|12)$", re.I)
 
 
 def etoto(web: Web, now: datetime, until: datetime) -> list[Quote]:
-    return parse_etoto(web.json("https://api.etoto.pl/rest/market/categories/multi/5/events", gamesClass="major"))
+    return parse_games("etoto", web.json("https://api.etoto.pl/rest/market/categories/multi/5/events", gamesClass="major"))
 
 
-def parse_etoto(d: Any) -> list[Quote]:
+def betfan(web: Web, now: datetime, until: datetime) -> list[Quote]:
+    base = "https://api-v2.betfan.pl/api/v1/market/categories/"
+    out, answers = [], []
+    for number in betfan_groups(web.json(base + "all")):
+        answers.append(web.json(f"{base}{number}/events"))
+        out += parse_games("betfan", answers[-1])
+    web.last = answers or web.last
+    return out
+
+
+def betfan_groups(tree: Any) -> list[int]:
+    """Numbers of the ITF groups, or of all tennis groups when none is called so."""
+    nodes = [c for c in dicts(tree) if c.get("categoryId") and c.get("categoryName")]
+    root = next((c for c in nodes if str(c["categoryName"]).strip().lower() == "tenis"), None)
+    if not root:
+        return []
+    up = ("parentCategory", "parentId", "parentCategoryId")
+    kids = root.get("children") or [c for c in nodes if any(c.get(k) == root["categoryId"] for k in up)]
+    itf = [c for c in kids if re.search(r"\bitf\b", str(c["categoryName"]), re.I)]
+    return list(dict.fromkeys(int(c["categoryId"]) for c in itf or kids))[:10]
+
+
+def parse_games(book: str, d: Any) -> list[Quote]:
+    """Etoto and Betfan have the same software: events with two participants and games, games with outcomes."""
     out = []
-    for e in (d or {}).get("data") or []:
-        names = str(e.get("eventName") or "").split(" - ")
-        if len(names) != 2 or not e.get("eventStart"):
+    for e in dicts(d):
+        games = e.get("eventGames") or e.get("games")
+        if not e.get("eventStart") or not isinstance(games, list) or e.get("isLive"):
             continue
-        for g in e.get("eventGames") or []:
-            o = g.get("outcomes") or []
-            if len(o) == 2 and WINNER.match(str(g.get("gameName") or "").strip()):
-                at = datetime.fromtimestamp(e["eventStart"] / 1000, timezone.utc)
-                out.append(quote("etoto", *names, at, o[0].get("outcomeOdds"), o[1].get("outcomeOdds"), e.get("category3Name"), e.get("eventId")))
-                break
+        people = sorted((p for p in e.get("participants") or [] if isinstance(p, dict)), key=lambda p: p.get("number") or 0)
+        names = [n for p in people if (n := p.get("participantName") or p.get("name"))]
+        if len(names) != 2:
+            names = str(e.get("eventName") or "").split(" - ")
+        game = next((g for g in games if len(g.get("outcomes") or []) == 2 and WINNER.match(str(g.get("gameName") or "").strip())), None)
+        if len(names) == 2 and game:
+            at = e["eventStart"]
+            at = datetime.fromtimestamp(at / 1000, timezone.utc) if isinstance(at, (int, float)) else at
+            out.append(quote(book, *names, at, *prices([(o.get("outcomeName"), o.get("outcomeOdds")) for o in game["outcomes"]], *names), e.get("category3Name") or e.get("categoryName"), e.get("eventId")))
     return [q for q in out if q]
 
 
 def lvbet(web: Web, now: datetime, until: datetime) -> list[Quote]:
-    return parse_lvbet(web.json("https://offer.lvbet.pl/client-api/v5/matches", is_live="false", sports_groups_ids=4))
+    base = "https://offer.lvbet.pl/client-api/v5/matches"
+    matches = [e for e in web.json(base, is_live="false", sports_groups_ids=4) or [] if e.get("home") and e.get("away") and (parse_time(e.get("date")) or until) < until]
+    ids, markets = [e["match_id"] for e in matches], []
+    for i in range(0, len(ids), 50):                     # the list has no prices, they are asked for by the numbers of the matches
+        markets += web.json(base + "/primary-column-markets/", matches_ids=ids[i:i + 50], lang="pl", country="pl", expand=1) or []
+    return parse_lvbet(matches, markets)
 
 
-def parse_lvbet(d: Any) -> list[Quote]:
-    out = []
+def parse_lvbet(matches: Any, markets: Any) -> list[Quote]:
     first = lambda v: v[0] if isinstance(v, list) and v else v  # noqa: E731
-    for e in d or []:
-        markets = e.get("primary_column_markets") or e.get("markets") or e.get("primary_markets") or []
-        for g in markets:
-            s = g.get("selections") or []
-            if len(s) == 2 and WINNER.match(str(g.get("name") or "").strip()):
-                out.append(quote("lvbet", first(e.get("home")), first(e.get("away")), e.get("date"), *((x.get("rate") or {}).get("decimal") for x in s), id=e.get("match_id")))
-                break
+    winner: dict[Any, list[tuple[Any, Any]]] = {}
+    for g in markets or []:
+        s = g.get("selections") or []
+        if len(s) == 2 and any(WINNER.match(str(g.get(k) or "").strip()) for k in ("name", "label")) and (g.get("state") or {}).get("status", "open") == "open":
+            winner.setdefault(g.get("match_id"), [(x.get("name") or x.get("label"), (x.get("rate") or {}).get("decimal")) for x in s])
+    out = []
+    for e in matches or []:
+        names = first(e.get("home")), first(e.get("away"))
+        out.append(quote("lvbet", *names, e.get("date"), *prices(winner.get(e.get("match_id"), []), *names), id=e.get("match_id")))
     return [q for q in out if q]
 
 
-SOURCES: dict[str, Callable[[Web, datetime, datetime], list[Quote]]] = {"superbet": superbet, "lvbet": lvbet, "etoto": etoto, "unibet": kambi, "pinnacle": pinnacle}
+SOURCES: dict[str, Callable[[Web, datetime, datetime], list[Quote]]] = {"superbet": superbet, "lvbet": lvbet, "betfan": betfan, "etoto": etoto, "unibet": kambi, "pinnacle": pinnacle}
 
 
 def shape(x: Any, depth: int = 5) -> str:
@@ -206,15 +258,8 @@ def shape(x: Any, depth: int = 5) -> str:
 
 def market_names(x: Any) -> Counter[str]:
     """How the markets in an answer are called, whatever its form."""
-    out: Counter[str] = Counter()
-    if isinstance(x, dict):
-        if any(isinstance(x.get(k), list) for k in ("outcomes", "selections", "prices")):
-            out[str(next((x[k] for k in ("gameName", "marketName", "name", "type") if x.get(k)), "?"))[:40]] += 1
-        x = list(x.values())
-    for v in x if isinstance(x, list) else []:
-        if isinstance(v, (dict, list)):
-            out += market_names(v)
-    return out
+    names = ("gameName", "marketName", "name", "type")
+    return Counter(str(next((d[k] for k in names if d.get(k)), "?"))[:40] for d in dicts(x) if any(isinstance(d.get(k), list) for k in ("outcomes", "selections", "prices")))
 
 
 def read_all(now: datetime, ahead: timedelta = timedelta(hours=60)) -> tuple[dict[str, list[Quote]], dict[str, str]]:

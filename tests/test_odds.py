@@ -41,20 +41,43 @@ def test_pinnacle():
     assert odds.decimal(None) is None and odds.decimal(100) == 2 and odds.decimal(-200) == 1.5
 
 
-def test_etoto_and_lvbet():
-    e = dict(eventId=9, eventName="Berg A. - Costa B.", eventStart=1798538400000, category3Name="ITF", eventGames=[dict(gameName="Suma gemów", outcomes=[dict(outcomeOdds=1.8), dict(outcomeOdds=1.9)]),
-                                                                                                                      dict(gameName="Zwycięzca meczu", outcomes=[dict(outcomeName="1", outcomeOdds=1.4), dict(outcomeName="2", outcomeOdds=2.7)])])
-    q, = odds.parse_etoto(dict(data=[e, e | dict(eventName="ITF - zwycięzca turnieju - Town")]))
-    assert (q.k1, q.k2) == (1.4, 2.7) and q.starts.year == 2026
-    x = dict(match_id="b:1", home=["Ada Berg"], away=["Bea Costa"], date="2026-12-29T10:00:00+00:00", primary_column_markets=[dict(name="Zwycięzca", selections=[dict(name="1", rate=dict(decimal=1.45)), dict(name="2", rate=dict(decimal="2.65"))])])
-    q, = odds.parse_lvbet([x, x | dict(primary_column_markets=[])])
-    assert (q.home, q.k2) == ("Ada Berg", 2.65)
+def test_etoto_and_betfan():
+    games = [dict(gameName="Suma gemów", outcomes=[dict(outcomeOdds=1.8), dict(outcomeOdds=1.9)]), dict(gameName="Zwycięzca meczu", outcomes=[dict(outcomeName="1", outcomeOdds=1.4), dict(outcomeName="2", outcomeOdds=2.7)])]
+    e = dict(eventId=9, eventName="Berg A. - Costa B.", eventStart=1798538400000, category3Name="ITF", eventGames=games)
+    q, = odds.parse_games("etoto", dict(data=[e, e | dict(eventName="ITF - zwycięzca turnieju - Town"), e | dict(isLive=True)]))
+    assert (q.home, q.k1, q.k2) == ("Berg A.", 1.4, 2.7) and q.starts.year == 2026
+    people = [dict(number=2, participantName="Costa, Bea"), dict(number=1, participantName="Berg, Ada")]
+    deep = dict(data=dict(categories=[dict(categoryName="ITF M15 Town", events=[dict(eventId=3, eventStart=LATER, participants=people, games=[dict(gameName="Mecz", outcomes=[dict(outcomeName="Costa, Bea", outcomeOdds=2.7), dict(outcomeName="Berg, Ada", outcomeOdds=1.4)])])])]))
+    q, = odds.parse_games("betfan", deep)
+    assert (q.book, q.home, q.away, q.k1, q.k2) == ("betfan", "Berg, Ada", "Costa, Bea", 1.4, 2.7)              # the names of the outcomes decide
+
+
+def test_betfan_groups():
+    kids = [dict(categoryId=399, categoryName="WTA"), dict(categoryId=400, categoryName="ITF Mężczyźni", children=[dict(categoryId=900, categoryName="ITF M15 Town")]), dict(categoryId=401, categoryName="ITF Kobiety")]
+    tree = dict(data=dict(categories=[dict(categoryId=1, categoryName="Piłka nożna", children=[]), dict(categoryId=5, categoryName="Tenis", children=kids)]))
+    assert odds.betfan_groups(tree) == [400, 401]
+    flat = dict(data=[dict(categoryId=5, categoryName="Tenis", parentCategory=0)] + [dict(categoryId=k["categoryId"], categoryName=k["categoryName"], parentCategory=5) for k in kids])
+    assert odds.betfan_groups(flat) == [400, 401] and odds.betfan_groups(dict(data=[])) == []
+    assert odds.betfan_groups(dict(data=[dict(categoryId=5, categoryName="Tenis", children=[dict(categoryId=7, categoryName="Turnieje")])])) == [7]
+
+
+def test_lvbet():
+    x = dict(match_id="m:1", home=["Ada Berg"], away=["Bea Costa"], date="2026-12-29T10:00:00+00:00")
+    market = dict(match_id="m:1", name="Zwycięzca", label="Match Winner", state=dict(status="open"), selections=[dict(name="Ada Berg", rate=dict(decimal=1.45)), dict(name="Bea Costa", rate=dict(decimal="2.65"))])
+    q, = odds.parse_lvbet([x, x | dict(match_id="m:2")], [market | dict(name="Suma gemów", label="Total games"), market, market | dict(match_id="m:2", state=dict(status="suspended"))])
+    assert (q.home, q.k1, q.k2) == ("Ada Berg", 1.45, 2.65)
+
+
+def test_order_of_two_prices():
+    assert odds.prices([("1", 1.4), ("2", 2.7)], "Ada Berg", "Bea Costa") == (1.4, 2.7) and odds.prices([("2", 2.7), ("1", 1.4)], "Ada Berg", "Bea Costa") == (1.4, 2.7)
+    assert odds.prices([("B. Costa", 2.7), ("A. Berg", 1.4)], "Ada Berg", "Bea Costa") == (1.4, 2.7)
+    assert odds.prices([("Ada Dahl", 1.4), ("Eva Dahl", 2.7)], "Ada Dahl", "Eva Dahl") == (1.4, 2.7) and odds.prices([], "a", "b") == (None, None)
 
 
 def test_empty_answers_do_not_break_anything():
-    for parse in (odds.parse_superbet, odds.parse_kambi, odds.parse_etoto, odds.parse_lvbet):
+    for parse in (odds.parse_superbet, odds.parse_kambi, lambda d: odds.parse_games("etoto", d)):
         assert parse(None) == [] and parse({}) == []
-    assert odds.parse_pinnacle(None, None) == []
+    assert odds.parse_pinnacle(None, None) == [] and odds.parse_lvbet(None, None) == []
 
 
 def test_one_broken_source_does_not_stop_the_others(monkeypatch):
@@ -98,6 +121,13 @@ def test_a_doubtful_quote_is_left_out():
     assert not linked and len(left) == 1
     linked, _ = fixtures.link(dict(a=[q("a", "Ada Maria Berg", "Bea Costa-Fabre")]), twins, NAMES)
     assert list(linked) == [2]
+
+
+def test_a_bookmaker_read_the_wrong_way_round_is_noticed():
+    offer = lambda b, z: dict(book=b, k1=1.9 - 0.3 * z, k2=1.9 + 0.3 * z)  # noqa: E731
+    model = {i: (1.0 if i % 2 else -1.5) for i in range(8)}
+    linked = {i: [offer("good", z), offer("bad", -z)] + ([offer("few", -z)] if i < 3 else []) for i, z in model.items()}
+    assert fixtures.turned_books(linked, model) == {"bad"}
 
 
 def test_start_time():

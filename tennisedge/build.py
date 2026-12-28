@@ -96,9 +96,6 @@ def build(now: datetime, out: Path, models_dir: Path = MODELS, data: Path = DATA
     quotes, errors = odds.read_all(now, AHEAD)
     linked, left = fixtures.link(quotes, coming, names)
     fixtures.report_left(left)
-    for key, book in odds.BOOKS.items():
-        n = sum(any(o["book"] == key for o in v) for v in linked.values())
-        src.add(book.name, n > 0, errors[key] if key in errors and not n else f"kursy na {n} meczów ITF")
     starts = {mid: t for mid, v in linked.items() if (t := fixtures.start_time(v, now))}
     # ratings and forecasts
     today = day_number(now)
@@ -113,6 +110,12 @@ def build(now: datetime, out: Path, models_dir: Path = MODELS, data: Path = DATA
     c, cs = full[wait].reset_index(drop=True), s[wait].reset_index(drop=True)
     z = fc.both_views(models.win, cs, c) if len(c) else np.array([])
     why = reasons(models.win, cs, c) if len(c) else []
+    for key in fixtures.turned_books(linked, {int(i): float(v) for i, v in zip(c.mid, z)} if len(c) else {}):
+        errors[key] = "faworyci odwrotnie niż w modelu, kursy pominięte"
+        linked = {mid: [o for o in v if o["book"] != key] for mid, v in linked.items()}
+    for key, book in odds.BOOKS.items():
+        n = sum(any(o["book"] == key for o in v) for v in linked.values())
+        src.add(book.name, n > 0, errors[key] if key in errors and not n else f"kursy na {n} meczów ITF")
     serve = usual_serve(c) + cs.serve_1.to_numpy(float) + cs.serve_2.to_numpy(float) if len(c) else []
     careers = pl.Careers(done, {*c.p1, *c.p2}, names, nations, today)
     playable = {k for k, b in odds.BOOKS.items() if b.polish}
@@ -155,7 +158,7 @@ def build(now: datetime, out: Path, models_dir: Path = MODELS, data: Path = DATA
     since = done[done.day >= today - 12]
     results = {int(r.mid): dict(p1=int(r.p1), y=int(r.y), wo=int(r.wo), ret=int(r.ret), score=str(r.score or "")) for r in since.itertuples()}
     graded = journal.grade(j, results, now, data / "matches")
-    LOG.info("%s matches forecast, %s with prices, %s picks, %s graded", len(shown), len(linked), len(picks), graded)
+    LOG.info("%s matches forecast, %s with prices, %s picks, %s graded", len(shown), sum(map(bool, linked.values())), len(picks), graded)
     shown += finished(j, {x["mid"] for x in shown}, now)
     shown.sort(key=lambda x: (x["starts"] or x["day"] + "T23:59", x["event"], x["mid"]))
     shutil.rmtree(out / "data", ignore_errors=True)
