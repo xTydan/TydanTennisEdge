@@ -155,12 +155,24 @@ def test_walkovers_and_matches_that_never_were(tmp_path):
     assert not j["matches"] and len(j["picks"]) == 2                                            # old matches leave the journal, picks never do
 
 
+@pytest.mark.parametrize("side", [1, 2])
+def test_retirement_gives_the_stake_back(tmp_path, side):
+    j = journal.load(tmp_path / "none.json")
+    journal.record(j, shown(), PICK | dict(side=side), NOW)
+    journal.grade(j, {5: dict(p1=1, y=1, wo=0, ret=1, score="6-3 1-0")}, NOW + timedelta(days=1), tmp_path / "m")
+    x, = j["picks"]
+    assert (x["status"], x["profit"], x["profit_tax"], x["ret"], x["score"]) == ("void", 0.0, 0.0, 1, "6-3 1-0")
+    x.update(status="lost", profit=-1.0, profit_tax=-1.0)                                       # as it was graded before
+    journal.grade(j, {}, NOW + timedelta(days=1), tmp_path / "m")
+    assert (x["status"], x["profit"], x["profit_tax"]) == ("void", 0.0, 0.0)
+
+
 def test_lost_pick(tmp_path):
     j = journal.load(tmp_path / "none.json")
     journal.record(j, shown(), PICK | dict(side=2, odds=1.7, market=0.5), NOW)
-    journal.grade(j, {5: dict(p1=1, y=1, wo=0, ret=1, score="6-4 2-0")}, NOW + timedelta(days=1), tmp_path / "m")
+    journal.grade(j, {5: dict(p1=1, y=1, wo=0, ret=0, score="6-4 6-0")}, NOW + timedelta(days=1), tmp_path / "m")
     x, = j["picks"]
-    assert (x["status"], x["profit"], x["profit_tax"], x["ret"]) == ("lost", -1.0, -1.0, 1) and x["closing"] is None        # no later price, no comparison
+    assert (x["status"], x["profit"], x["profit_tax"], x["ret"]) == ("lost", -1.0, -1.0, 0) and x["closing"] is None        # no later price, no comparison
 
 
 def test_the_newer_copy_of_the_record_wins(tmp_path):

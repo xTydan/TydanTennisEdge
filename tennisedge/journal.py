@@ -82,6 +82,9 @@ def record(j: dict[str, Any], match: dict[str, Any], pick: dict[str, Any] | None
 
 
 # ---------------------------------------------------------------- after the match
+REFUND = dict(status="void", profit=0.0, profit_tax=0.0)
+
+
 def grade(j: dict[str, Any], results: dict[int, dict[str, Any]], now: datetime, folder: Path) -> int:
     """results: finished matches by number: p1, y (1 when p1 won), wo, ret, score. Returns how many were graded."""
     rows, n = [], 0
@@ -101,16 +104,20 @@ def grade(j: dict[str, Any], results: dict[int, dict[str, Any]], now: datetime, 
             rows.append([day, mid, *(e.get(k) for k in COLUMNS[2:-2]), int(won), r["score"]])
     _append(folder, rows)
     for x in j["picks"]:
+        if x["status"] in ("won", "lost") and x.get("ret"):
+            x.update(REFUND)                                                      # graded before retirements were refunded
         if x["status"] != "pending":
             continue
         e = j["matches"].get(str(x["mid"])) or {}
         if e.get("status") == "void":
             x.update(status="void", profit=0.0, profit_tax=0.0, score=e.get("score"))
+        elif e.get("status") == "done" and e.get("ret"):
+            x.update(REFUND, score=e["score"], ret=1)                             # not played to the end: the stake comes back, whoever went through
         elif e.get("status") == "done":
             won = e["result"] == (1 if x["side"] == 1 else 0)
             taxed = x.get("odds_tax") or x["odds"]
             against = lambda odds, since: clean(odds * x["end"] - 1) if x.get("end") and x.get("end_at", "") > since else None  # noqa: B023, E731
-            x.update(status="won" if won else "lost", score=e["score"], ret=e.get("ret", 0), profit=clean(x["odds"] - 1 if won else -1.0, 3), profit_tax=clean(taxed * (1 - TAX) - 1 if won else -1.0, 3),
+            x.update(status="won" if won else "lost", score=e["score"], ret=0, profit=clean(x["odds"] - 1 if won else -1.0, 3), profit_tax=clean(taxed * (1 - TAX) - 1 if won else -1.0, 3),
                      closing=against(x["odds"], x["at"]), closing_tax=against(taxed, x.get("at_tax") or x["at"]))
         else:
             continue
