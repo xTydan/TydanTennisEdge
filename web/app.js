@@ -45,6 +45,16 @@
   }
   const best = (m, side) => { const v = m.odds.filter(q => mine().includes(q.book)).map(q => q['k' + side]); return v.length ? Math.max(...v) : null; };
 
+  /* the market's price with the bookmaker's margin taken out: from Pinnacle (the lowest margin), else Unibet, else the average of the Polish ones */
+  const margin = q => 1 / q.k1 + 1 / q.k2 - 1;
+  function net(m) {
+    const one = ['pinnacle', 'unibet'].map(k => m.odds.find(q => q.book === k)).find(Boolean), from = one ? [one] : m.odds;
+    if (!from.length) return null;
+    const p = 1 / (1 + Math.exp(-from.reduce((n, q) => n + Math.log(q.k2 / q.k1), 0) / from.length));
+    return { k1: 1 / p, k2: 1 / (1 - p), rough: !one, from: one ? D.books[one.book].name : 'średnia polskich' };
+  }
+  const netOdds = (n, side) => n ? (n.rough ? '~' : '') + odds(n['k' + side]) : '–';
+
   // ---------------------------------------------------------------- small pieces
   const court = s => `<span class="court s${s}" title="${SURF[s]}"><svg viewBox="0 0 17 26" aria-hidden="true"><path d="M2.500 2.500h12v21h-12zM2.500 13h12M4.700 2.500v21M12.300 2.500v21M4.700 8h7.600M4.700 18h7.600M8.500 8v10"/></svg></span>`;
   const chip = (v, val, title = '') => v == null ? '<span class="odds none">–</span>' : `<span class="odds${val ? ' val' : ''}"${title ? ` title="${esc(title)}"` : ''}>${odds(v)}</span>`;
@@ -57,14 +67,14 @@
   // ---------------------------------------------------------------- list of matches
   function row(m, value) {
     const fav = m.model >= .5 ? 1 : 2, p = s => s === 1 ? m.model : 1 - m.model, q = s => m.market == null ? null : s === 1 ? m.market : 1 - m.market;
-    const over = m.state === 'post' || m.state === 'void', won = m.result == null ? 0 : m.result ? 1 : 2;
+    const clean = cfg.net ? net(m) : null, over = m.state === 'post' || m.state === 'void', won = m.result == null ? 0 : m.result ? 1 : 2;
     const who = s => `<span class="${over ? (won === s ? 'won' : '') : fav === s ? 'fav' : ''}"><b>${esc(m['name' + s])}</b><i>${esc(m['nat' + s] || '')}</i>${m['seed' + s] ? `<em title="rozstawienie">${m['seed' + s]}</em>` : ''}</span>`;
     const when = `<span class="when"><b>${m.starts ? time(m.starts) : '–'}</b><small>${m.state === 'in' ? 'trwa lub czeka na wynik' : esc(m.round || '')}</small></span>`;
     const chance = `<span>${[1, 2].map(s => `<span class="pc${fav === s ? ' fav' : ''}">${pct(p(s))}</span>`).join('')}</span>`;
     const body = over ? `${when}<span class="who2">${who(1)}${who(2)}</span>${chance}<span class="res"><span class="sc">${m.state === 'void' ? 'nie odbył się' : esc(m.score) + (m.ret ? ' krecz' : '')}</span><span>${m.state === 'void' ? '' : `<span class="tag ${won === fav ? 'won">trafiony' : 'lost">nietrafiony'}</span>`}</span></span>`
       : `${when}<span class="who2">${who(1)}${who(2)}</span>${chance}
         <span class="wide">${[1, 2].map(s => `<span class="ref">${pct(q(s))}</span>`).join('')}</span><span class="wide">${[1, 2].map(s => `<span class="ref">${odds(m['sharp' + s])}</span>`).join('')}</span>
-        <span>${[1, 2].map(s => chip(m.state === 'pre' ? best(m, s) : null, value && value.side === s)).join('')}</span><span class="wide">${[1, 2].map(s => `<span class="val">${value && value.side === s ? spct(value.ev, 0) : ''}</span>`).join('')}</span>`;
+        <span>${[1, 2].map(s => cfg.net ? `<span class="odds net${m.state === 'pre' && clean ? '' : ' none'}">${m.state === 'pre' ? netOdds(clean, s) : '–'}</span>` : chip(m.state === 'pre' ? best(m, s) : null, value && value.side === s)).join('')}</span><span class="wide">${[1, 2].map(s => `<span class="val">${value && value.side === s ? spct(value.ev, 0) : ''}</span>`).join('')}</span>`;
     return m.detail ? `<a class="m${over ? ' over' : ''}" href="#/mecz/${m.mid}">${body}</a>` : `<div class="m${over ? ' over' : ''}">${body}</div>`;
   }
   const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').toLowerCase();
@@ -73,14 +83,14 @@
     const picks = new Map(livePicks().map(p => [p.mid, p])), next = D.matches.filter(m => m.state === 'pre'), priced = next.filter(m => m.odds.length), r = D.report.recent, h = tally(settled());
     let out = head('Mecze ITF', 'Szansa każdego zawodnika policzona z całej sieci wyników, obok kursów bukmacherów.');
     out += `<div class="stats">${stat('Nadchodzące mecze', next.length, `${priced.length} z kursami`)}${stat('Typy z value', picks.size, cfg.tax ? 'po podatku 12%' : 'bez podatku')}${stat('Trafieni zwycięzcy', pct(r.model.accuracy, 1), `test na ${pl(r.model.matches)} meczach`)}${h.n ? stat('Wynik typów', spct(h.roi), `${h.n} ${plural(h.n, 'typ', 'typy', 'typów')}, stawka 1 j.`) : stat('Wynik typów', '–', 'pierwsze rozliczenia po meczach')}</div>`;
-    out += `<div class="tools">${seg('sex', ui.sex, [['', 'Wszyscy'], ['0', 'Mężczyźni'], ['1', 'Kobiety']], 'Płeć')}<label class="check"><input type="checkbox" id="priced"${ui.priced ? ' checked' : ''}>Z kursem</label><label class="check"><input type="checkbox" id="value"${ui.value ? ' checked' : ''}>Tylko value</label><input type="search" id="q" placeholder="Zawodnik lub turniej" aria-label="Szukaj zawodnika lub turnieju" value="${esc(ui.q)}"></div>`;
+    out += `<div class="tools">${seg('sex', ui.sex, [['', 'Wszyscy'], ['0', 'Mężczyźni'], ['1', 'Kobiety']], 'Płeć')}<label class="check"><input type="checkbox" id="priced"${ui.priced ? ' checked' : ''}>Z kursem</label><label class="check"><input type="checkbox" id="net"${cfg.net ? ' checked' : ''}>Kursy bez marży</label><label class="check"><input type="checkbox" id="value"${ui.value ? ' checked' : ''}>Tylko value</label><input type="search" id="q" placeholder="Zawodnik lub turniej" aria-label="Szukaj zawodnika lub turnieju" value="${esc(ui.q)}"></div>`;
     view.innerHTML = out + '<div id="list"></div>'; listMatches(picks);
   }
   function listMatches(picks = new Map(livePicks().map(p => [p.mid, p]))) {
     const fit = m => (ui.sex === '' || String(m.women) === ui.sex) && (!ui.q || norm(m.name1 + ' ' + m.name2 + ' ' + m.event + ' ' + country(m.nation)).includes(norm(ui.q))) && (!ui.priced || m.odds.length) && (!ui.value || picks.has(m.mid));
     const all = D.matches.filter(fit), block = (list, over) => {
       const events = new Map(); list.forEach(m => { const k = m.event + '|' + m.women; if (!events.has(k)) events.set(k, []); events.get(k).push(m); });
-      return `<div class="cols"><span></span><span></span><span>Model</span>${over ? '<span></span>' : '<span class="wide">Rynek</span><span class="wide">Pinnacle</span><span>Kurs</span><span class="wide">Zysk</span>'}</div>`.replace('class="cols"', over ? 'class="cols m over" style="padding-top:0;padding-bottom:0"' : 'class="cols"') +
+      return `<div class="cols"><span></span><span></span><span>Model</span>${over ? '<span></span>' : '<span class="wide">Rynek</span><span class="wide">Pinnacle</span><span>' + (cfg.net ? 'Bez marży' : 'Kurs') + '</span><span class="wide">Zysk</span>'}</div>`.replace('class="cols"', over ? 'class="cols m over" style="padding-top:0;padding-bottom:0"' : 'class="cols"') +
         [...events.values()].map(ms => `<section class="event"><header class="ehead">${court(ms[0].surf)}<div><h3>${esc(ms[0].event)}</h3><p>${esc(place(ms[0]))}</p></div></header>${ms.map(m => row(m, picks.get(m.mid))).join('')}</section>`).join('');
     };
     const active = all.filter(m => m.state === 'pre' || m.state === 'in'), over = all.filter(m => m.state === 'post' || m.state === 'void').reverse(), days = [...new Set(active.map(dayOf))].sort();
@@ -114,7 +124,7 @@
     if (m.state !== 'pre') return '';
     if (!m.odds.length) return `<div class="card empty"><strong>Nikt jeszcze nie wystawił kursów na ten mecz</strong>Zwykle pojawiają się wieczorem dzień wcześniej. Strona sprawdza je co pół godziny.</div>`;
     const ev = (q, s) => { const b = D.books[q.book], p = s === 1 ? m.fair : 1 - m.fair; return p * q['k' + s] * (1 - (b.polish ? tax() : 0)) - 1; };
-    return `<div class="card"><h3>Kursy</h3><p class="sub">Obok kursu średni zysk z 1 zł przy uczciwej szansie${cfg.tax ? ', u polskich bukmacherów po podatku 12%' : ', bez podatku'}.</p><div class="scroll"><table><thead><tr><th>Bukmacher</th><th>${esc(last(m.name1))}</th><th>${esc(last(m.name2))}</th></tr></thead><tbody>${Object.keys(D.books).map(k => m.odds.find(q => q.book === k)).filter(Boolean).map(q => `<tr><td><b>${D.books[q.book].name}</b>${D.books[q.book].polish ? '' : '<small>do porównania</small>'}</td>${[1, 2].map(s => { const v = value && value.side === s && value.book === q.book, e = ev(q, s); return `<td>${chip(q['k' + s], v)} <span class="${e > 0 ? 'pos' : 'dim'}" style="display:inline-block;min-width:62px">${spct(e)}</span></td>`; }).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+    return `<div class="card"><h3>Kursy</h3><p class="sub">Pierwszy wiersz to szansa według rynku po odjęciu marży. Niżej obok kursu średni zysk z 1 zł przy uczciwej szansie${cfg.tax ? ', u polskich bukmacherów po podatku 12%' : ', bez podatku'}.</p><div class="scroll"><table><thead><tr><th>Bukmacher</th><th>${esc(last(m.name1))}</th><th>${esc(last(m.name2))}</th></tr></thead><tbody><tr class="clean"><td><b>Bez marży</b><small>${net(m).rough ? 'średnia polskich, przybliżone' : 'z kursu ' + net(m).from}</small></td>${[1, 2].map(s => `<td><span class="odds net">${netOdds(net(m), s)}</span> <span class="by dim">${pct(1 / net(m)['k' + s], 1)}</span></td>`).join('')}</tr>${Object.keys(D.books).map(k => m.odds.find(q => q.book === k)).filter(Boolean).map(q => `<tr><td><b>${D.books[q.book].name}</b><small>marża ${pct(margin(q), 1)}${D.books[q.book].polish ? '' : ', do porównania'}</small></td>${[1, 2].map(s => { const v = value && value.side === s && value.book === q.book, e = ev(q, s); return `<td>${chip(q['k' + s], v)} <span class="by ${e > 0 ? 'pos' : 'dim'}">${spct(e)}</span></td>`; }).join('')}</tr>`).join('')}</tbody></table></div></div>`;
   }
   function reasons(d, A, B) {
     const r = Object.entries(d.reasons), top = Math.max(1, ...r.map(([, v]) => Math.abs(v)));
@@ -153,7 +163,7 @@
       <div class="price"><b>${odds(p.odds)}</b><small>${D.books[p.book].name}</small></div>
       <div class="row3 num"><div><span>Zysk</span><b class="pos">${spct(p.ev)}</b></div><div><span>Model</span><b>${pct(p.model)}</b></div><div><span>Rynek</span><b>${pct(p.market)}</b></div><div><span>Razem</span><b>${pct(p.fair)}</b></div><div><span>Stawka</span><b>${pl(p.units, 1)} j.</b></div></div>
       ${wild ? '<p class="note warn" style="grid-column:1/-1;margin-top:8px">Ten kurs jest podejrzanie wysoki. Sprawdź u bukmachera, czy to na pewno ten mecz i czy nikt się nie wycofał.</p>' : ''}
-      <div class="go"><span class="offers"><span>Warto do kursu <b>${odds(Math.ceil(p.limit * 100) / 100)}</b></span>${others.map(q => `<span>${D.books[q.book].name} <b class="num">${odds(q['k' + p.side])}</b></span>`).join('')}</span><a class="btn" href="${esc(D.books[p.book].url)}" target="_blank" rel="noopener">Otwórz ${D.books[p.book].name}</a></div></article>`;
+      <div class="go"><span class="offers"><span>Warto do kursu <b>${odds(Math.ceil(p.limit * 100) / 100)}</b></span><span>Bez marży <b class="num">${netOdds(net(m), p.side)}</b> (${net(m).from})</span>${others.map(q => `<span>${D.books[q.book].name} <b class="num">${odds(q['k' + p.side])}</b></span>`).join('')}</span><a class="btn" href="${esc(D.books[p.book].url)}" target="_blank" rel="noopener">Otwórz ${D.books[p.book].name}</a></div></article>`;
   }
   function pagePicks() {
     const list = livePicks(), r = D.rules, w = D.report.bets || [];
@@ -289,7 +299,8 @@
   });
   view.addEventListener('change', e => {
     const t = e.target;
-    if (t.id === 'priced' || t.id === 'value') { ui[t.id] = t.checked; listMatches(); }
+    if (t.id === 'net') { cfg.net = t.checked; keepCfg(); listMatches(); }
+    else if (t.id === 'priced' || t.id === 'value') { ui[t.id] = t.checked; listMatches(); }
     else if (t.dataset.book) { const on = new Set(mine()); t.checked ? on.add(t.dataset.book) : on.delete(t.dataset.book); cfg.books = on.size ? [...on] : null; keepCfg(); again(); }
     else if (t.closest('[data-calc]')) setLine(t.closest('[data-calc]'), t.dataset.k === 'kind' ? { kind: t.value } : {});
   });

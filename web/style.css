@@ -125,6 +125,7 @@ td small.thin { display: none; } td small.thin.pos { color: var(--green); } td s
 .pick .what { font: 800 19px/1.3 var(--display); letter-spacing: -.02em; } .pick .where { color: var(--muted); font-size: 14px; margin-top: 2px; } .pick .price { text-align: right; } .pick .price b { display: block; font: 800 26px/1.1 var(--display); color: var(--green); font-variant-numeric: tabular-nums; } .pick .price small { color: var(--muted); font-size: 13px; }
 .row3 { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; margin-top: 8px; } .row3 div { background: var(--head); border: 1px solid var(--soft); border-radius: 10px; padding: 7px 11px; } .row3 span { color: var(--muted); font-size: 12.5px; display: block; } .row3 b { font-weight: 800; }
 .pick .go { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 16px; margin-top: 7px; color: var(--muted); font-size: 13.5px; }
+.by { display: inline-block; min-width: 62px; } .odds.net:not(.none) { background: #eef4ff; border-color: #c4d7fb; } .clean td { background: var(--head); }
 .offers { display: flex; flex-wrap: wrap; gap: 5px 14px; } .offers b { color: var(--ink2); }
 .btn { flex: none; display: inline-block; padding: 9px 15px; border-radius: 10px; background: var(--blue); color: #fff; font-weight: 700; font-size: 14.5px; } .btn:hover { background: var(--blue-dark); }
 
@@ -149,6 +150,7 @@ td small.thin { display: none; } td small.thin.pos { color: var(--green); } td s
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .stat { padding: 12px 14px; } .stat strong { font-size: 22px; }
   .grid { grid-template-columns: minmax(0, 1fr); gap: 12px; } .stack { gap: 12px; grid-template-columns: minmax(0, 1fr); } .card { padding: 16px; } .scroll { margin: 12px -16px -16px; padding: 0 16px 12px; }
   .event, .cols { margin-left: -4px; margin-right: -4px; } .ehead { padding: 10px 12px; }
+  .by { display: block; min-width: 0; font-size: 13px; margin-top: 2px; }
   .cols, .m { grid-template-columns: 50px minmax(0, 1fr) 44px 56px; gap: 0 9px; padding-left: 12px; padding-right: 12px; } .cols .wide, .m .wide { display: none; }
   .m.over { grid-template-columns: 50px minmax(0, 1fr) 44px 84px; } .when b { font-size: 14.5px; } .when small { font-size: 11.5px; } .who2 b { font-size: 14.5px; white-space: normal; overflow-wrap: anywhere; line-height: 1.15; } .who2 i { display: none; } .odds { min-width: 48px; padding: 2px 5px; } .m .pc.fav { font-size: 15px; } .m.over .sc { font-size: 13px; white-space: normal; }
   .duel { gap: 12px; } .duel h2 { font-size: 19px; } .duel .big { font-size: 34px; } .duel p { font-size: 13px; } .facts { grid-template-columns: repeat(2, 1fr); gap: 8px; } .facts div { padding: 9px 10px; }
