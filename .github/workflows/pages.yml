@@ -45,6 +45,12 @@ jobs:
       - name: Forecast
         id: build
         run: python -m tennisedge.build --out site
+      - name: New picks to Discord
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true              # the page is more important; what was not sent goes out after the next refresh
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: python -m tennisedge.discord
       - name: Keep the files for the next run
         uses: actions/cache/save@v4
         with:
