@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from . import MODEL_VERSION, archive, fixtures, forecast as fc, journal, market, odds, players as pl, ratings, score
+from . import MODEL_VERSION, archive, discord, fixtures, forecast as fc, journal, market, odds, players as pl, ratings, score
 from .common import DATA, LOG, MODELS, NOW, ROOT, WARSAW, clean, day_number, expit, iso, parse_time, pretty, read_json, utcnow, warsaw_date, write_json
 from .form import usual_serve
 
@@ -220,6 +220,7 @@ def main() -> int:
     shutil.copytree(WEB, args.out, dirs_exist_ok=True)
     due = journal.take_newer(KEPT, args.data, now)
     build(now, args.out, data=args.data, workers=args.workers)
+    (args.out / discord.FILE).write_bytes(discord.workbook(journal.load(args.data / "journal.json")["picks"], now))
     journal.copy(args.data, KEPT)
     if os.getenv("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
