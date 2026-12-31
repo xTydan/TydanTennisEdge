@@ -15,17 +15,19 @@ import numpy as np
 import pandas as pd
 
 from .common import read_json
-from .form import FIELDS, walk
+from .form import FIELDS, STORY, story, walk
 from .ratings import NETS, network
 
 GAPS = [n.name for n in NETS] + ["elo", "elos", "fast", "slow", "mfast", "mslow", "lv"]              # only the difference matters
-OWN = [n.name + "i" for n in NETS if n.name not in ("n500",)] + ["elo", "n", "n30", "n90", "n365", "rest", "g2", "g7", "hurt", "ns", "lv"]
+OWN = [n.name + "i" for n in NETS if n.name not in ("n60", "n500")] + ["elo", "n", "n30", "n90", "n365", "rest", "g2", "g7", "hurt", "ns", "lv", *STORY, "seed", "entry", "home"]
 MATCH = ["level", "q", "ro", "surf", "women"]
 
 
-def signals(m: pd.DataFrame, prior: dict[int, float], first: int, workers: int = 2) -> pd.DataFrame:
+def signals(m: pd.DataFrame, prior: dict[int, float], first: int, workers: int = 2, nation: dict[int, str] | None = None) -> pd.DataFrame:
     """Everything the model reads, for each match from day `first` on (earlier rows are empty in the rating columns)."""
-    return pd.concat([network(m, prior, first, workers=workers), walk(m)], axis=1)
+    net, form = network(m, prior, first, workers=workers), walk(m)
+    more = story(m, (net.n250_1 - net.n250_2).to_numpy(float), (form.elo_1 - form.elo_2).to_numpy(float), nation or {})
+    return pd.concat([net, form, more], axis=1)
 
 
 def view(s: pd.DataFrame, m: pd.DataFrame, turned: bool = False) -> pd.DataFrame:
@@ -58,4 +60,4 @@ class Models:
         self.win = lgb.Booster(model_str=gzip.decompress((folder / "win.txt.gz").read_bytes()).decode())
 
 
-__all__ = ["FIELDS", "Models", "both_views", "save_booster", "signals", "view"]
+__all__ = ["FIELDS", "STORY", "Models", "both_views", "save_booster", "signals", "view"]

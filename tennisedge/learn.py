@@ -54,7 +54,7 @@ class Trainer:
         nation = dict(zip(players.pid, players.nat))
         self.prior = ratings.learn_prior(m, nation, day_number(PRIOR_UNTIL))
         t = time.time()
-        self.s = fc.signals(m, ratings.priors(m, nation, self.prior), day_number(RATED_FROM), workers)
+        self.s = fc.signals(m, ratings.priors(m, nation, self.prior), day_number(RATED_FROM), workers, nation)
         LOG.info("Ratings and form of %s matches: %.0f s", len(m), time.time() - t)
         self.played = ((m.done == 1) & (m.wo == 0)).to_numpy()
         self.itf = (m.tour == "ITF").to_numpy()

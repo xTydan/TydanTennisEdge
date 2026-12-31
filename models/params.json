@@ -1,26 +1,26 @@
 {
- "model_version": "1.0",
- "trained_at": "2026-12-28T21:18:59Z",
- "last_match": "2026-12-28",
- "matches": 811265,
- "itf_matches": 642464,
+ "model_version": "1.1",
+ "trained_at": "2026-12-31T14:30:30Z",
+ "last_match": "2026-12-31",
+ "matches": 811412,
+ "itf_matches": 642611,
  "first_season": 2017,
  "players": 37251,
  "market": {
-  "pin_slope": 1.0924,
+  "pin_slope": 1.0926,
   "mar_slope": 1.2236,
   "both": [
-   0.499,
-   0.3942,
-   0.1193
+   0.5623,
+   0.334,
+   0.1125
   ],
   "sharp": [
-   0.5315,
-   0.4853
+   0.5892,
+   0.4235
   ],
   "soft": [
-   0.6657,
-   0.3677
+   0.6936,
+   0.3386
   ]
  },
  "prior": {

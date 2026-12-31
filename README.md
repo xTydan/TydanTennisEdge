@@ -7,8 +7,8 @@ Strona: https://xtydan.github.io/TydanTennisEdge/
 ## Jak liczy
 
 1. **Cała sieć meczów naraz.** Rating każdego zawodnika jest dopasowany wspólnie z ratingami wszystkich jego rywali, od 2017 r. i ponad 37 tys. osób. Liczy się nie tylko kto wygrał, ale też gemy i punkty przy serwisie, a tam, gdzie były, także dawne kursy.
-2. **Kilka pamięci.** Osobne ratingi z krótką i długą pamięcią (od 4 miesięcy do 3 lat), osobno mączka i twarda. Zawodnik z małą liczbą meczów jest ściągany do wartości typowej dla takich debiutów: poziom turnieju, kwalifikacje, dzika karta, kraj.
-3. **Forma i zmęczenie.** Wyniki powyżej i poniżej oczekiwań, przerwy, liczba gemów z ostatnich dni, krecze, doświadczenie na tym poziomie i na tej nawierzchni.
+2. **Kilka pamięci.** Osobne ratingi z krótką i długą pamięcią (od 2 miesięcy do 3 lat), osobno mączka i twarda. Zawodnik z małą liczbą meczów jest ściągany do wartości typowej dla takich debiutów: poziom turnieju, kwalifikacje, dzika karta, kraj.
+3. **Forma, zmęczenie i historia zawodnika.** Wyniki powyżej i poniżej oczekiwań, przerwy, liczba gemów z ostatnich dni, krecze, doświadczenie na tym poziomie i na tej nawierzchni. Od wersji 1.1 także: jak długo ktoś gra zawodowo (młodzi rosną, starsi słabną), jak poszło mu w poprzednich rundach tego turnieju i ile gemów tam zagrał, kiedy ostatnio przegrał, seria, zmiana kraju i nawierzchni, rozstawienie, dzika karta, gra u siebie.
 4. **Zwycięzca.** Uczenie maszynowe (LightGBM) łączy to wszystko. Patrzy na mecz z obu stron, więc kolejność zawodników nic nie zmienia.
 5. **Sety i gemy.** Mecz rozgrywany punkt po punkcie tak, żeby zgadzał się z szansą na zwycięstwo i z tym, jak mocno liczy się tu serwis. Daje szanse na 2:0, 2:1, każdą liczbę gemów i każdy handicap. To kalkulator, nie typy: w liczbie gemów rynek był dokładniejszy od modelu.
 6. **Uczciwa szansa.** Model połączony z kursami. Pinnacle liczy się najmocniej, bo ma najniższą marżę. Strona pokazuje też kursy rynku po odjęciu marży (przełącznik „Kursy bez marży”). Pół dnia przed meczem model waży ok. 70%, a tuż przed startem 40–50%, bo wtedy rynek wie już więcej.
@@ -20,28 +20,30 @@ Każdy rok prognozuje model, który widział tylko wcześniejsze lata. Log loss:
 
 | Mecze ITF, 2025–2026 | Mecze | Trafność | Log loss |
 |---|---|---|---|
-| Model | 155 321 | 76,0% | 0,4827 |
-| Elo (prosty ranking) | 155 321 | 73,9% | 0,5202 |
+| Model | 155 468 | 76,1% | 0,4816 |
+| Elo (prosty ranking) | 155 468 | 73,9% | 0,5202 |
+
+Wersja 1.1 była lepsza od poprzedniej w każdym roku od 2021 do 2026 (log loss niższy o 0,0010–0,0016).
 
 | Mecze z kursem z archiwum, 2025–2026 | Trafność | Log loss |
 |---|---|---|
-| Model | 70,6% | 0,5628 |
-| Pinnacle (55 351 meczów) | 70,7% | 0,5638 |
-| Model + rynek | 70,8% | 0,5602 |
-| Model | 73,5% | 0,5219 |
-| Marathonbet (89 846 meczów) | 73,2% | 0,5283 |
-| Model + rynek | 73,7% | 0,5191 |
+| Model | 70,6% | 0,5612 |
+| Pinnacle (55 435 meczów) | 70,7% | 0,5636 |
+| Model + rynek | 70,9% | 0,5591 |
+| Model | 73,5% | 0,5206 |
+| Marathonbet (89 959 meczów) | 73,2% | 0,5283 |
+| Model + rynek | 73,7% | 0,5182 |
 
-Gdy model daje faworytowi 70–80%, wygrywa on w 75,0% meczów, a przy 90–100% w 95,6%.
+Gdy model daje faworytowi 70–80%, wygrywa on w 74,8% meczów, a przy 90–100% w 95,6%.
 
 Zasady typów na dawnych kursach, przeliczonych na polską marżę (10%), stawka 1 j. na każdy typ, 2022–2026:
 
 | | Typy | Raz na | Średni kurs | Zwrot |
 |---|---|---|---|---|
-| Bez podatku | 14 173 | 15 meczów z kursem | 2.23 | +16,0% ±1,9 |
-| Po podatku 12% | 1 793 | 118 meczów z kursem | 2.76 | +21,6% ±5,7 |
+| Bez podatku | 17 984 | 12 meczów z kursem | 2.26 | +17,7% ±1,7 |
+| Po podatku 12% | 2 578 | 82 mecze z kursem | 2.80 | +17,7% ±4,8 |
 
-**To górna granica, nie obietnica**, bo nie wiadomo, o której godzinie były kursy z archiwum. Dokładną historię cen ma 1 011 meczów z grudnia 2026 r. Wnioski z nich:
+**To górna granica, nie obietnica**, bo nie wiadomo, o której godzinie były kursy z archiwum. Dokładną historię cen ma 1 011 meczów z grudnia 2026 r. Wnioski z nich (policzone jeszcze dla wersji 1.0):
 
 - model był wyraźnie lepszy od kursów otwarcia Pinnacle (log loss 0,476 wobec 0,491), ale trochę gorszy od kursów tuż przed startem (0,471),
 - w 85% typów rynek poszedł potem w stronę modelu,

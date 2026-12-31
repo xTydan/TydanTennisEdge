@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from tennisedge import forecast as fc, ratings, score
-from tennisedge.form import walk
+from tennisedge.form import story, walk
 from tests.world import matches
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -71,6 +71,27 @@ def test_form_counts_matches_and_rest(world):
     assert s["n" + side][i] == len(mine) - 1 and s["rest" + side][i] == m.day[i] - m.day[j]
     assert s["g7" + side][i] == sum(mine.g1 + mine.g2) - sum((mine.g1 + mine.g2)[(mine.day < m.day[i] - 7) | (mine.index == i)])
     assert s.elo_1[0] == 1300 and s.n_1[0] == 0
+
+
+def test_story_of_a_player(world):
+    m, _ = world
+    m = m.copy()
+    p, mine = 1, m[(m.p1 == 1) | (m.p2 == 1)].index
+    m.loc[mine[0], ["seed1", "entry1"]] = ["4", "2WC"]
+    nation = {i: "POL" if i % 2 else "CZE" for i in range(1, 61)}
+    s = story(m, np.full(len(m), np.nan), np.zeros(len(m)), nation)
+    side = lambda i: "_1" if m.p1[i] == p else "_2"  # noqa: E731
+    won = [int(m.y[i] == (m.p1[i] == p)) for i in mine]
+    get = lambda f, n: s[f + side(mine[n])][mine[n]]  # noqa: E731
+    assert get("career", 0) == 0 and get("career", -1) == m.day[mine[-1]] - m.day[mine[0]]
+    lost = [m.day[i] for i, w in zip(mine[:-1], won[:-1]) if not w]
+    assert get("lossdays", -1) == m.day[mine[-1]] - lost[-1]
+    for n in range(1, len(mine)):
+        same = m.key[mine[n]] == m.key[mine[n - 1]]
+        assert (get("ev_m", n) > 0) == same and (get("streak", n) > 0) == bool(won[n - 1])
+        assert not same or get("ev_g", n) >= m.g1[mine[n - 1]] + m.g2[mine[n - 1]]
+    assert s.seed_1[mine[0]] == 0.25 and s.entry_1[mine[0]] == 1 and s.home_1[m.p1 == 1].all() and not s.home_1[m.p1 == 2].any()
+    assert not s.travel_1.any() and s.newsurf_1.any()                                       # always the same country, clay and hard in turn
 
 
 def test_newcomers_start_from_their_kind(world):
