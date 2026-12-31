@@ -32,7 +32,7 @@ class Net:
     kind: str = "play"
 
 
-NETS = (Net("n120", 120, 480), Net("n250", 250, 900), Net("n500", 500, 1600), Net("n1100", 1100, 2700), Net("m120", 120, 360, "price"), Net("m400", 400, 1200, "price"))
+NETS = (Net("n60", 60, 260), Net("n120", 120, 480), Net("n250", 250, 900), Net("n500", 500, 1600), Net("n1100", 1100, 2700), Net("m120", 120, 360, "price"), Net("m400", 400, 1200, "price"))
 SLOPE = np.array([1.0, 0.30])                    # a point is less decisive than a game: the same gap moves its chance less
 WEIGHT = np.array([0.18, 0.10])                  # information per game and per point; neighbours are not independent
 RIDGE = {"play": (0.15, 30.0), "price": (0.20, 3.0)}       # pull towards the prior: strength, clay preference

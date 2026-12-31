@@ -16,6 +16,8 @@ FIELDS = ("elo", "elos", "n", "n30", "n90", "n365", "rest", "g2", "g7", "hurt", 
 SERVE = np.array([[0.593, 0.608, 0.574, 0.629, 0.636], [0.536, 0.555, 0.521, 0.567, 0.549]])
 SHARP = 1.35                                     # the quick rating's points are worth a bit more than in chess
 MEMORY = 400                                     # matches kept per player
+# how a player got into the draw: directly, wild card, qualifier, lucky loser or alternate, junior, special exempt, protected or special ranking
+ENTRY = {"DA": 0, "WC": 1, "Q": 2, "LL": 3, "ALT": 3, "A": 3, "JR": 4, "SE": 5, "PR": 6, "SR": 6, "IR": 7}
 
 
 @nb.njit(cache=True, nogil=True)
@@ -88,6 +90,89 @@ def _walk(a, b, y, day, live, level, kind, ga, gb, short, ret, serve, start, pla
         if ret[i]:
             hurt[q if y[i] == 1 else p] = d                                     # who gave up
     return out
+
+
+STORY = ("career", "lossdays", "streak", "last_res", "last_share", "ev_m", "ev_g", "ev_res", "lastday_g", "n14", "surf60", "newsurf", "nat_n", "travel", "tour365", "wo_last")
+SLOPE = 2.83                                     # one unit of strength of the network in log-odds of winning
+
+
+@nb.njit(cache=True, nogil=True)
+def _story(a, b, y, day, live, wo, event, nation, surf, tour, ga, gb, expected, players, fields):
+    """What happened to a player lately and how old his career is. Same rules as _walk."""
+    n = len(a)
+    out = np.zeros((n, 2, fields), np.float32)
+    first, last, lost = np.full(players, -9999), np.full(players, -9999), np.full(players, -9999)
+    where, court, at = np.full(players, -1), np.full(players, -1), np.full(players, -1)
+    run, run_games, run_gain = np.zeros(players), np.zeros(players), np.zeros(players)
+    gain, share, streak, long, gone = np.zeros(players), np.zeros(players), np.zeros(players), np.zeros(players), np.zeros(players)
+    days, courts = np.full((players, MEMORY), -9999), np.zeros((players, MEMORY), np.int64)
+    lands, tours, head = np.zeros((players, MEMORY), np.int64), np.zeros((players, MEMORY), np.int64), np.zeros(players, np.int64)
+    for i in range(n):
+        d = day[i]
+        for side in range(2):
+            p = a[i] if side == 0 else b[i]
+            n14 = surf60 = nat_n = tour365 = 0
+            for back in range(1, MEMORY + 1):
+                if back > head[p]:
+                    break
+                k = (head[p] - back) % MEMORY
+                ago = d - days[p, k]
+                if ago > 730:
+                    break
+                n14 += ago <= 14
+                surf60 += ago <= 60 and courts[p, k] == surf[i]        # clay or not, like the ratings
+                nat_n += lands[p, k] == nation[i]
+                tour365 += ago <= 365 and tours[p, k] == 1
+            o = out[i, side]
+            o[0] = d - first[p] if first[p] > -9999 else 0                      # days since the first match in the archive: young players grow, old ones fade
+            o[1], o[2], o[3], o[4] = min(d - lost[p], 1000), streak[p], gain[p], share[p]
+            if at[p] == event[i]:                                               # earlier rounds of the same event, qualifying included
+                o[5], o[6], o[7] = run[p], run_games[p], run_gain[p]
+            o[8] = long[p] if d - last[p] <= 1 else 0.0
+            o[9], o[10], o[11] = n14, surf60, court[p] >= 0 and court[p] != surf[i]
+            o[12], o[13], o[14], o[15] = nat_n, where[p] >= 0 and where[p] != nation[i], tour365, gone[p]
+        p, q = a[i], b[i]
+        if wo[i]:
+            gone[q if y[i] == 1 else p] = 1
+        if not live[i]:
+            continue
+        total = ga[i] + gb[i]
+        above = ((ga[i] - gb[i]) / total if total > 0 else 0.0) - 0.9 * (expected[i] - 0.5)
+        for side in range(2):
+            r, sign = (p, 1.0) if side == 0 else (q, -1.0)
+            won = (y[i] == 1) == (side == 0)
+            if first[r] == -9999:
+                first[r] = d
+            if at[r] != event[i]:
+                at[r], run[r], run_games[r], run_gain[r] = event[i], 0, 0, 0
+            run[r] += 1; run_games[r] += total; run_gain[r] += above * sign
+            gain[r], share[r], long[r], gone[r] = (y[i] - expected[i]) * sign, above * sign, total, 0
+            streak[r] = max(streak[r], 0) + 1 if won else min(streak[r], 0) - 1
+            if not won:
+                lost[r] = d
+            last[r], where[r], court[r] = d, nation[i], surf[i]
+            k = head[r] % MEMORY
+            days[r, k], courts[r, k], lands[r, k], tours[r, k] = d, surf[i], nation[i], tour[i]
+            head[r] += 1
+    return out
+
+
+def story(m: pd.DataFrame, gap: np.ndarray, elo_gap: np.ndarray, nation: dict[int, str]) -> pd.DataFrame:
+    """Columns <field>_1 and <field>_2. gap: strength of p1 above p2 in the network, not a number before its first day; there
+    the quick rating tells what was expected. Also how each player got into the draw: seed, wild card, qualifying, at home."""
+    ids, inv = np.unique(np.r_[m.p1.to_numpy(), m.p2.to_numpy()], return_inverse=True)
+    n = len(m)
+    expected = np.where(np.isfinite(gap), 1 / (1 + np.exp(-SLOPE * np.nan_to_num(gap))), 1 / (1 + 10 ** (-elo_gap / 400 * SHARP)))
+    out = _story(inv[:n].astype("int64"), inv[n:].astype("int64"), m.y.to_numpy(float), m.day.to_numpy("int64"), ((m.done == 1) & (m.wo == 0)).to_numpy(), ((m.done == 1) & (m.wo == 1)).to_numpy(),
+                 pd.factorize(m.key)[0].astype("int64"), pd.factorize(m.nation)[0].astype("int64"), (m.surf == CLAY).to_numpy("int64"), (m.tour != "ITF").to_numpy("int64"), m.g1.to_numpy(float), m.g2.to_numpy(float),
+                 expected, len(ids), len(STORY))
+    x = {f"{f}_{s + 1}": out[:, s, i] for i, f in enumerate(STORY) for s in range(2)}
+    for s in ("1", "2"):
+        seed = pd.to_numeric(m["seed" + s], errors="coerce").to_numpy(float)
+        x["seed_" + s] = np.where(seed > 0, 1 / np.maximum(np.nan_to_num(seed, nan=1.0), 1), 0.0)
+        x["entry_" + s] = m["entry" + s].fillna("").astype(str).str.replace(r"^\d+", "", regex=True).str.strip().map(ENTRY).fillna(0).to_numpy(float)
+        x["home_" + s] = (m["p" + s].map(nation).fillna("") == m.nation.fillna("-")).to_numpy(float)
+    return pd.DataFrame(x).astype("float32")
 
 
 def usual_serve(m: pd.DataFrame) -> np.ndarray:

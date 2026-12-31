@@ -59,8 +59,8 @@ def table_for(done: pd.DataFrame, coming: pd.DataFrame, asks: pd.DataFrame, star
     return pd.concat(parts, ignore_index=True).sort_values(["day", "start_day", "ro", "mid"], kind="stable").reset_index(drop=True)
 
 
-REASONS = {"Siła (wszystkie wyniki)": ("n120", "n250", "n500", "n1100", "elo", "elos"), "Kursy z poprzednich meczów": ("m120", "m400"), "Forma": ("fast", "slow", "mfast", "mslow"),
-           "Doświadczenie i poziom": ("n", "n365", "ns", "lv", "n120i", "n250i", "n1100i", "m120i", "m400i"), "Rytm gry i zmęczenie": ("n30", "n90", "rest", "g2", "g7", "hurt")}
+REASONS = {"Siła (wszystkie wyniki)": ("n60", "n120", "n250", "n500", "n1100", "elo", "elos"), "Kursy z poprzednich meczów": ("m120", "m400"), "Forma": ("fast", "slow", "mfast", "mslow", "last_res", "last_share", "ev_res", "streak", "lossdays"),
+           "Doświadczenie i poziom": ("n", "n365", "ns", "lv", "n120i", "n250i", "n1100i", "m120i", "m400i", "career", "tour365", "nat_n", "surf60"), "Rytm gry i zmęczenie": ("n30", "n90", "rest", "g2", "g7", "hurt", "n14", "lastday_g", "ev_m", "ev_g", "wo_last", "travel", "newsurf")}
 
 
 def reasons(model: Any, s: pd.DataFrame, m: pd.DataFrame) -> list[dict[str, float]]:
@@ -104,7 +104,7 @@ def build(now: datetime, out: Path, models_dir: Path = MODELS, data: Path = DATA
     asks = pl.questions(active + [(i, w) for w in (0, 1) for i in [next(a for a, v in active if v == w)] if sum(v == w for _, v in active) % 2], today, done.columns)
     full = table_for(done, coming, asks, starts, now)
     prior = ratings.priors(done, nations, p["prior"])
-    s = fc.signals(full, prior, today, workers)
+    s = fc.signals(full, prior, today, workers, nations)
     ask, wait = (full.mid < 0).to_numpy(), full.mid.isin(set(coming.mid)).to_numpy()
     strength = pl.present(full[ask], s[ask])
     c, cs = full[wait].reset_index(drop=True), s[wait].reset_index(drop=True)
