@@ -179,7 +179,7 @@ def build(now: datetime, out: Path, models_dir: Path = MODELS, data: Path = DATA
     payload = dict(
         version=MODEL_VERSION, generated_at=iso(now), trained_at=p["trained_at"], matches_known=int(len(done)), itf_known=int((done.tour == "ITF").sum()), players_known=p["players"], sources=src.rows,
         books={k: dict(name=b.name, polish=b.polish, url=b.url) for k, b in odds.BOOKS.items()}, scale=pl.POINTS,
-        rules=dict(tax=market.TAX, min_ev=market.MIN_EV, min_odds=market.MIN_ODDS, max_odds=market.MAX_ODDS, kelly=market.KELLY, stake=list(market.STAKE), day=market.DAY, matches=market.MIN_MATCHES),
+        rules=dict(tax=market.TAX, min_ev=market.MIN_EV, min_ev_tax=market.MIN_EV_TAX, min_odds=market.MIN_ODDS, max_odds=market.MAX_ODDS, kelly=market.KELLY, stake=list(market.STAKE), day=market.DAY, matches=market.MIN_MATCHES),
         matches=shown, picks=sorted(picks, key=lambda x: -x["ev"]), history=sorted(j["picks"], key=lambda x: (x["starts"] or "", x["at"]), reverse=True)[:600],
         record=journal.summary(data / "matches"), report=read_json(models_dir / "report.json") or {})
     write_json(out / "data" / "index.json", payload)

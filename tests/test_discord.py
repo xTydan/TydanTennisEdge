@@ -131,7 +131,7 @@ def test_words():
     e = discord.embed(pick())
     f = {x["name"]: x["value"] for x in e["fields"]}
     assert e["title"] == "Ke Ren wygra" and "Jovanovic" in e["description"]
-    assert f["Kurs"] == "**2.57** Superbet" and f["Graj do kursu"] == "2.09" and f["Z podatkiem"] == "+13,8%, stawka 2,7 j."
+    assert f["Kurs"] == "**2.57** Superbet" and f["Graj do kursu"] == "2.19" and f["Z podatkiem"] == "+13,8%, stawka 2,7 j."
     assert "Mirjana Jovanovic wygra" == discord.embed(pick(side=2))["title"]
 
 

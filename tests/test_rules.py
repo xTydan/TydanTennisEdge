@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 NOW = datetime(2026, 12, 28, 18, 0, tzinfo=timezone.utc)
 W = dict(pin_slope=1.09, mar_slope=1.22, both=[0.50, 0.39, 0.12], sharp=[0.53, 0.49], soft=[0.67, 0.37])
 PL = {"superbet", "etoto"}
-RULES = dict(min_ev=mk.MIN_EV, min_odds=mk.MIN_ODDS, max_odds=mk.MAX_ODDS, kelly=mk.KELLY, stake=list(mk.STAKE), day=mk.DAY)
+RULES = dict(min_ev=mk.MIN_EV, min_ev_tax=mk.MIN_EV_TAX, min_odds=mk.MIN_ODDS, max_odds=mk.MAX_ODDS, kelly=mk.KELLY, stake=list(mk.STAKE), day=mk.DAY)
 
 
 def match(model=0.6, **books):
@@ -56,7 +56,7 @@ def test_value_is_judged_on_the_fair_chance_at_the_best_polish_price():
     assert p["side"] == 1 and p["book"] == "etoto" and p["odds"] == 2.0
     assert x["market"] < x["fair"] < 0.70 and p["ev"] == pytest.approx(x["fair"] * 2 - 1, abs=2e-4) and p["ev_tax"] == pytest.approx(x["fair"] * 2 * 0.88 - 1, abs=2e-4)
     assert (x["best1"], x["best2"], x["sharp1"]) == (2.0, 1.75, 1.80)
-    assert p["limit"] == pytest.approx(1.05 / x["fair"], abs=0.01) and p["limit_tax"] == pytest.approx(1.05 / x["fair"] / 0.88, abs=0.01)
+    assert p["limit"] == pytest.approx(1.10 / x["fair"], abs=0.01) and p["limit_tax"] == pytest.approx(1.05 / x["fair"] / 0.88, abs=0.01)
 
 
 def test_no_pick_without_a_reason():
@@ -64,7 +64,14 @@ def test_no_pick_without_a_reason():
     assert mk.judge(match(0.9, pinnacle=(1.8, 2.05)), W, 20, PL) is None                       # nobody in Poland offers it
     assert mk.judge(match(0.5), W, 20, PL) is None
     long = match(0.40, superbet=(6.0, 1.08))
-    assert mk.judge(long, W, 20, PL) is None and long["fair"] * 6 > 1.05                        # odds above the limit
+    assert mk.judge(long, W, 20, PL) is None and long["fair"] * 6 > 1.10                        # odds above the limit
+
+
+def test_ten_percent_without_tax_and_five_after_it():
+    small, enough, much = (mk.judge(match(0.5, superbet=(k, 1.5)), dict(W, soft=[1.0, 1e-6]), mk.MIDDLE_HOURS, PL) for k in (2.18, 2.22, 2.42))
+    assert small is None and enough["ev"] == pytest.approx(0.11) and not enough["taxed"] and enough["units_tax"] == 0
+    assert much["taxed"] and much["ev_tax"] == pytest.approx(0.0648)
+    assert mk.good(0.06, 2.0, mk.TAX) and not mk.good(0.06, 2.0)
 
 
 def test_the_other_side_is_the_mirror():

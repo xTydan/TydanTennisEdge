@@ -8,6 +8,9 @@
   worse than its closing ones (0.471), so the weights move with the hours that are left (see at_hour);
 * no pick on a player with fewer than 8 matches in the archive: there the expected value did not come true;
 * value = fair chance x odds - 1. Polish bookmakers take 12% of every stake as tax, which is the same as odds x 0.88;
+* a pick needs a value of 10%. On the archived prices of 2024-2026 picks from 5% brought 15% a bet and picks from 10% brought 20%:
+  half the bets, 72% of the profit, and some room should the real prices be worse than the archived ones. After tax 5% is enough,
+  because that already takes 19% before tax;
 * stake: a quarter of the Kelly fraction, 1 unit = 1% of the bankroll, between 0.5 and 3 units, about 15 units a day.
 """
 from __future__ import annotations
@@ -21,7 +24,7 @@ from scipy.optimize import minimize
 from .common import clean, expit, logit
 
 TAX = 0.12
-MIN_EV = 0.05                      # value needed for a pick
+MIN_EV, MIN_EV_TAX = 0.10, 0.05    # value needed for a pick, without tax and after tax
 MIN_ODDS, MAX_ODDS = 1.25, 5.0
 KELLY = 0.25
 UNIT = 0.01
@@ -77,9 +80,9 @@ def at_hour(w: dict[str, Any], hours: float | None) -> dict[str, Any]:
     return out
 
 
-def good(ev: Any, odds: Any) -> Any:
-    """Is a price good enough for a pick?"""
-    return (ev >= MIN_EV) & (odds >= MIN_ODDS) & (odds <= MAX_ODDS)
+def good(ev: Any, odds: Any, tax: float = 0.0) -> Any:
+    """Is a price good enough for a pick? ev: the value after this tax."""
+    return (ev >= (MIN_EV_TAX if tax else MIN_EV)) & (odds >= MIN_ODDS) & (odds <= MAX_ODDS)
 
 
 def stake(chance: float, odds: float, tax: float = 0.0) -> float:
@@ -128,7 +131,7 @@ def judge(match: dict[str, Any], w: dict[str, Any], hours: float | None, playabl
         if good(ev, k):
             after = p * k * (1 - TAX) - 1
             picks.append(dict(mid=match["mid"], side=side, book=top["book"], odds=k, fair=clean(p), model=clean(q), market=clean(match["market"] if side == 1 else 1 - match["market"]), ev=clean(ev), ev_tax=clean(after),
-                              taxed=bool(after >= MIN_EV), units=stake(p, k), units_tax=stake(p, k, TAX) if after >= MIN_EV else 0.0, limit=clean((1 + MIN_EV) / p, 2), limit_tax=clean((1 + MIN_EV) / p / (1 - TAX), 2)))
+                              taxed=bool(after >= MIN_EV_TAX), units=stake(p, k), units_tax=stake(p, k, TAX) if after >= MIN_EV_TAX else 0.0, limit=clean((1 + MIN_EV) / p, 2), limit_tax=clean((1 + MIN_EV_TAX) / p / (1 - TAX), 2)))
     return max(picks, key=lambda x: x["ev"]) if picks else None
 
 
@@ -143,4 +146,4 @@ def share_out(picks: list[dict[str, Any]], day: Any) -> None:
                 x[key] = max(0.1, round(x[key] * min(1.0, DAY / total[day(x)]), 1))
 
 
-__all__ = ["at_hour", "judge", "read_market", "share_out", "TAX", "MIN_EV", "MIN_ODDS", "MAX_ODDS", "KELLY", "UNIT", "STAKE", "DAY", "mix_weights", "mix", "good", "stake", "clean", "expit", "logit"]
+__all__ = ["at_hour", "judge", "read_market", "share_out", "TAX", "MIN_EV", "MIN_EV_TAX", "MIN_ODDS", "MAX_ODDS", "KELLY", "UNIT", "STAKE", "DAY", "mix_weights", "mix", "good", "stake", "clean", "expit", "logit"]
