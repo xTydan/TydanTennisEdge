@@ -12,7 +12,7 @@ Strona: https://xtydan.github.io/TydanTennisEdge/
 4. **Zwycięzca.** Uczenie maszynowe (LightGBM) łączy to wszystko. Patrzy na mecz z obu stron, więc kolejność zawodników nic nie zmienia.
 5. **Sety i gemy.** Mecz rozgrywany punkt po punkcie tak, żeby zgadzał się z szansą na zwycięstwo i z tym, jak mocno liczy się tu serwis. Daje szanse na 2:0, 2:1, każdą liczbę gemów i każdy handicap. To kalkulator, nie typy: w liczbie gemów rynek był dokładniejszy od modelu.
 6. **Uczciwa szansa.** Model połączony z kursami. Pinnacle liczy się najmocniej, bo ma najniższą marżę. Strona pokazuje też kursy rynku po odjęciu marży (przełącznik „Kursy bez marży”). Pół dnia przed meczem model waży ok. 70%, a tuż przed startem 40–50%, bo wtedy rynek wie już więcej.
-7. **Typ i stawka.** Typ powstaje, gdy średni zysk przy najlepszym kursie polskiego bukmachera wynosi co najmniej 5%, kurs mieści się między 1.25 a 5.00, a obaj zawodnicy mają w archiwum co najmniej 8 meczów. Stawka to jedna czwarta Kelly'ego: od 0,5 do 3 jednostek na typ i ok. 15 na dzień. Jednostka to 1% budżetu. Strona liczy z podatkiem 12% albo bez niego.
+7. **Typ i stawka.** Typ powstaje, gdy średni zysk przy najlepszym kursie polskiego bukmachera wynosi co najmniej 10% (po podatku 5%), kurs mieści się między 1.25 a 5.00, a obaj zawodnicy mają w archiwum co najmniej 8 meczów. Stawka to jedna czwarta Kelly'ego: od 0,5 do 3 jednostek na typ i ok. 15 na dzień. Jednostka to 1% budżetu. Strona liczy z podatkiem 12% albo bez niego.
 
 ## Czy działa
 
@@ -40,8 +40,8 @@ Zasady typów na dawnych kursach, przeliczonych na polską marżę (10%), stawka
 
 | | Typy | Raz na | Średni kurs | Zwrot |
 |---|---|---|---|---|
-| Bez podatku | 17 984 | 12 meczów z kursem | 2.26 | +17,7% ±1,7 |
-| Po podatku 12% | 2 578 | 82 mecze z kursem | 2.80 | +17,7% ±4,8 |
+| Bez podatku, zysk od 10% | 8 504 | 25 meczów z kursem | 2.46 | +24,1% ±2,7 |
+| Po podatku 12%, zysk od 5% | 2 518 | 84 mecze z kursem | 2.80 | +19,3% ±4,9 |
 
 **To górna granica, nie obietnica**, bo nie wiadomo, o której godzinie były kursy z archiwum. Dokładną historię cen ma 1 011 meczów z grudnia 2026 r. Wnioski z nich (policzone jeszcze dla wersji 1.0):
 
