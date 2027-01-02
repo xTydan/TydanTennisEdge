@@ -9,7 +9,7 @@
   const REGION = (() => { try { return new Intl.DisplayNames(['en'], { type: 'region' }); } catch { return null; } })();
   const country = c => { try { return ISO[c] && REGION ? REGION.of(ISO[c]) : c || ''; } catch { return c; } };
   let D = null, PLAYERS = null;
-  const detail = new Map(), ui = { sex: '', priced: false, value: false, q: '', hist: 'value', calc: {}, list: 0, duel: [null, null], surf: 0 };
+  const detail = new Map(), ui = { sex: '', priced: false, value: false, q: '', hist: 'value', h: { span: 'all', from: '', to: '', kind: '', book: '', q: '', result: '', sort: 'new' }, calc: {}, list: 0, duel: [null, null], surf: 0 };
   const cfg = { tax: true, books: null };
   try { Object.assign(cfg, JSON.parse(localStorage.getItem('tennisedge') || '{}')); } catch { /* private window */ }
   const keepCfg = () => { try { localStorage.setItem('tennisedge', JSON.stringify(cfg)); } catch { /* private window */ } };
@@ -91,6 +91,7 @@
     rest: 'A long break often means a weaker start, no break at all means tired legs. The model takes both into account.', week: 'How many games he or she played in the last 7 days. Many games mean fatigue.',
     meetings: 'Earlier matches of these two players against each other.', lastGames: 'The latest matches in the database, newest first. The coloured mark shows the surface.',
     // history
+    span: 'Which days are shown and counted. All numbers below change with it. The day of a match is the day it started in your local time.',
     settled: 'Picks from matches that are already over.', waiting: 'Picks that are saved, but their match is not over yet.',
     flat: 'Profit if every pick had the same stake: 1 unit.', kelly: 'Profit with Kelly stakes: more on the picks with a bigger edge.',
     system: 'The same picks, counted with two ways of staking.', sFlat: 'The same 1 unit on every pick, whatever the edge.', sKelly: 'A part of the stake given by the Kelly formula: the bigger the edge and the lower the odds, the higher the stake. Since 2 January 2027 it is an eighth, before that a quarter.',
@@ -304,8 +305,39 @@
     return `<div class="card"><h3>Is the edge real?</h3><p class="verdict"><span class="tag ${cls}"${tipOf('verdict')}>${name}</span> ${why}</p><table class="wrap"><tbody>${r(word('ROI with 1u stakes', 'roi'), t.n ? `<b class="${tone(t.roi)}">${spct(t.roi)}</b>` : '–', t.hope != null ? `the model expected ${spct(t.hope)}` : 'next to what the model expected')}${r(word('Likely range', 'range'), t.n >= 30 ? `${spct(lo, 0)} to ${spct(hi, 0)}` : '–', t.n >= 30 ? 'the more picks, the narrower' : 'from 30 picks')}${r(word('Odds against the last market price (CLV)', 'clv'), t.closing == null ? '–' : `<b class="${tone(t.closing)}">${spct(t.closing)}</b>`, t.closing == null ? 'what the pick was worth at the start' : `plus in ${pct(t.up)} of ${num(t.ncl)} picks`)}</tbody></table><p class="note">The last row tells the soonest: when it is plus, the market agrees with the model before the results can show it. Counted without tax.</p></div>`;
   }
   const RESULT = Object.fromEntries([['won', 'won', 'won', 'tWon'], ['lost', 'lost', 'lost', 'tLost'], ['void', '', 'refund', 'tVoid'], ['pending', '', 'pending', 'tPending']].map(([k, cls, name, t]) => [k, `<span class="tag ${cls}"${tipOf(t)}>${name}</span>`]));
+  // which part of the history is shown
+  const SPANS = [['all', 'All time'], ['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'Last 7 days'], ['month', 'Last 30 days'], ['dates', 'Choose dates']];
+  const today = () => ymd(Date.now()), dayOfPick = p => ymd(p.starts || p.at);
+  const plusDays = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10), within = (d, [a, b]) => (!a || d >= a) && (!b || d <= b);
+  const firstDay = () => [...D.history.map(dayOfPick), ...Object.keys(D.record?.days || {})].reduce((a, b) => b < a ? b : a, today());
+  // picks can already wait for tomorrow
+  const lastDay = () => D.history.map(dayOfPick).reduce((a, b) => b > a ? b : a, today());
+  /* the first and the last day shown; an empty one means no limit */
+  function span() {
+    const t = today(), h = ui.h, back = { today: [0, 0], yesterday: [1, 1], week: [6, 0], month: [29, 0] }[h.span];
+    return back ? back.map(n => plusDays(t, -n)) : h.span === 'dates' ? (h.from && h.to && h.from > h.to ? [h.to, h.from] : [h.from, h.to]) : ['', ''];
+  }
+  const TOURS = [['', 'All tournaments'], ['itf', 'ITF'], ['ch', 'Challenger'], ['big', 'ATP and WTA'], ['men', 'Men'], ['women', 'Women']];
+  const tourOf = p => /^[MW]\d+\b/.test(p.event) ? 'itf' : /^CH\d*\b/.test(p.event) ? 'ch' : 'big';
+  const wanted = p => (!ui.h.kind || (ui.h.kind === 'men' ? !p.women : ui.h.kind === 'women' ? !!p.women : tourOf(p) === ui.h.kind)) && (!ui.h.book || p.book === ui.h.book) && (!ui.h.q || norm([p.name1, p.name2, p.event].join(' ')).includes(norm(ui.h.q)));
+  const ORDER = { new: null, old: (a, b) => a.starts < b.starts ? -1 : 1, win: (a, b) => b.gain * b.stake - a.gain * a.stake, loss: (a, b) => a.gain * a.stake - b.gain * b.stake, odds: (a, b) => b.odds - a.odds, ev: (a, b) => b.hope - a.hope, stake: (a, b) => b.stake - a.stake };
+  const filtered = () => ui.h.span !== 'all' || ui.hist === 'value' && !!(ui.h.kind || ui.h.book || ui.h.q);
+  const select = (key, label, items) => `<select data-h="${key}" aria-label="${label}">${items.map(([k, n]) => `<option value="${esc(k)}"${k === ui.h[key] ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+  /* the chosen days in words and how much is left of everything */
+  function found(n, all, one, many) {
+    const [a, b] = span(), f = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: a === b ? 'long' : undefined, day: 'numeric', month: a === b ? 'long' : 'short', timeZone: 'UTC' });
+    const days = a && a === b ? f(a) : a && b ? f(a) + ' – ' + f(b) : a ? 'from ' + f(a) : b ? 'until ' + f(b) : 'All days';
+    return `<p class="found"><b>${days}</b><span>${n === all ? '' : num(n) + ' of '}${num(all)} ${plural(all, one, many)}</span>${filtered() ? '<button type="button" data-clear>Clear filters</button>' : ''}</p>`;
+  }
+  function filters() {
+    const h = ui.h, [lo, hi] = [firstDay(), lastDay()], date = (k, n) => `<label class="date"><span>${n}</span><input type="date" data-h="${k}" value="${h[k]}" min="${lo}" max="${hi}"></label>`;
+    return `<div class="card hfilter"><div class="spans" role="group" aria-label="Days">${word('Days', 'span')}${SPANS.map(([k, n]) => `<button type="button" class="pill${h.span === k ? ' on' : ''}" aria-pressed="${h.span === k}" data-span="${k}">${n}</button>`).join('')}</div>${h.span === 'dates' ? `<div class="tools">${date('from', 'From')}${date('to', 'To')}</div>` : ''}${ui.hist === 'value' ? `<div class="tools">${select('kind', 'Tournaments', TOURS)}${select('book', 'Bookmaker', [['', 'All bookmakers'], ...[...new Set(book().map(p => p.book))].sort().map(k => [k, D.books[k]?.name || k])])}<input type="search" data-h="q" placeholder="Player or tournament" aria-label="Player or tournament" value="${esc(h.q)}"></div>` : ''}</div>`;
+  }
+  const sorting = list => `<div class="tools">${select('result', 'Result', [['', 'All results'], ...[['won', 'Won'], ['lost', 'Lost'], ['void', 'Refunds']].map(([k, n]) => [k, `${n} (${list.filter(p => p.status === k).length})`])])}${select('sort', 'Order', [['new', 'Newest first'], ['old', 'Oldest first'], ['win', 'Biggest profit'], ['loss', 'Biggest loss'], ['odds', 'Highest odds'], ['ev', 'Highest EV'], ['stake', 'Highest stake']])}</div>`;
+  const historyBody = () => { $('#hbody').innerHTML = ui.hist === 'value' ? historyValue() : historyModel(); };
   function historyValue() {
-    const all = book(), done = settled(), t = tally(done), wait = all.filter(p => p.status === 'pending'), closed = all.filter(p => p.status !== 'pending'), dash = '–';
+    const days = span(), every = book(), all = every.filter(p => within(dayOfPick(p), days) && wanted(p)), done = all.filter(p => p.status === 'won' || p.status === 'lost').sort(ORDER.old), t = tally(done), top = found(all.length, every.length, 'pick', 'picks'), wait = all.filter(p => p.status === 'pending'), closed = all.filter(p => p.status !== 'pending'), shown = closed.filter(p => !ui.h.result || p.status === ui.h.result), dash = '–';
+    if (!all.length && filtered()) return top + empty('No picks here', 'There was no pick on these days that fits the filters. Choose other days or clear the filters.');
     const line = p => {
       const end = p.status === 'won' || p.status === 'lost', how = (u, v) => tipOf(p.status === 'won' ? `Stake ${u}u × (odds ${odds(p.odds)}${cfg.tax ? ' × 0.88 after tax' : ''} − 1) = ${signed(v, 2)}u.` : `The bet lost, so the whole stake of ${u}u is gone.`);
       const score = p.score ? ', ' + esc(p.score).split(' ').map(x => `<span class="set">${x}</span>`).join(' ') : '', from = p.hope != null ? tipOf(`At these odds the model expected an EV of ${spct(p.hope)}.${p.closing != null ? ` Against the last market price the odds were ${spct(p.closing)}.` : ''}`) : '';
@@ -313,21 +345,25 @@
     };
     const table = (xs, cls = '') => `<div class="scroll"><table class="wrap"><thead><tr>${th('Pick', 'pick')}${th('Odds', 'pickOdds')}${th('Stake', 'stake', cls ? '' : 'wide')}${th('Result', 'result', 'wide')}${th('1u', 'flat', cls)}${th('Kelly', 'kelly', cls)}</tr></thead><tbody>${xs.map(line).join('')}</tbody></table></div>`;
     const system = (n, s, staked, profit, roi, drop) => `<tr><td><span class="name"><b>${n}</b><small>${s}</small></span></td><td class="wide">${t.n ? num(staked, 1) + 'u' : dash}</td><td class="${tone(profit)}">${t.n ? signed(profit, 2) + 'u' : dash}</td><td class="${tone(roi)}">${t.n ? spct(roi) : dash}</td><td>${t.n ? (drop ? '−' : '') + num(drop, 2) + 'u' : dash}</td></tr>`;
-    let h = `<div class="stats">${stat('Settled picks', t.n, t.n ? `${t.won} won (${pct(t.won / t.n)})` : 'the first ones after the matches', 'settled')}${stat('Profit, 1u stakes', t.n ? signed(t.flat, 2) + 'u' : dash, t.n ? 'ROI ' + spct(t.roi) : '1u is 1% of the bankroll', 'flat')}${stat('Profit, Kelly', t.n ? signed(t.kelly, 2) + 'u' : dash, t.n ? 'ROI ' + spct(t.kroi) : 'the stake depends on the edge', 'kelly')}${stat('Pending', wait.length, wait.length ? num(wait.reduce((n, p) => n + p.stake, 0), 1) + 'u in total' : 'none right now', 'waiting')}</div><div style="height:16px"></div>`;
-    if (t.n) h += curve(done);
+    let h = top + `<div class="stats">${stat('Settled picks', t.n, t.n ? `${t.won} won (${pct(t.won / t.n)})` : 'the first ones after the matches', 'settled')}${stat('Profit, 1u stakes', t.n ? signed(t.flat, 2) + 'u' : dash, t.n ? 'ROI ' + spct(t.roi) : '1u is 1% of the bankroll', 'flat')}${stat('Profit, Kelly', t.n ? signed(t.kelly, 2) + 'u' : dash, t.n ? 'ROI ' + spct(t.kroi) : 'the stake depends on the edge', 'kelly')}${stat('Pending', wait.length, wait.length ? num(wait.reduce((n, p) => n + p.stake, 0), 1) + 'u in total' : 'none right now', 'waiting')}</div><div style="height:16px"></div>`;
+    if (t.n && (!filtered() || new Set(done.map(dayOfPick)).size > 1)) h += curve(done);
     h += `<div class="grid"><div class="card"><h3>Comparison of stakes</h3><p class="sub">The same picks, two ways of staking. ROI is the profit divided by the units staked.</p><div class="scroll"><table class="wrap"><thead><tr>${th('System', 'system')}${th('Staked', 'staked', 'wide')}${th('Profit', 'profit')}${th('ROI', 'roi')}${th('Drawdown', 'drop')}</tr></thead><tbody>${system(word('Flat', 'sFlat'), '1u on every pick', t.n, t.flat, t.roi, t.drop)}${system(word('Kelly', 'sKelly'), 'more when the edge is bigger', t.staked, t.kelly, t.kroi, t.kdrop)}</tbody></table></div><p class="note">Drawdown: the biggest loss from the highest point, so the losing run you had to sit through.</p></div>${sense(t)}</div>`;
     if (wait.length) h += `<div class="card"><h3>${word('Pending', 'waiting')}</h3>${table([...wait].reverse(), 'wide')}</div>`;
-    h += closed.length ? `<div class="card"><h3>${word('Settled picks', 'settled')}</h3><p class="sub">Profit in units: with a fixed stake of 1u and with the Kelly stake.</p>${table(closed.slice(0, 200))}</div>` : wait.length ? '' : empty('The history of picks starts today', 'Every pick is saved here by itself and settled after the match.');
+    h += closed.length ? `<div class="card"><h3>${word('Settled picks', 'settled')}</h3><p class="sub">Profit in units: with a fixed stake of 1u and with the Kelly stake.${shown.length > 200 ? ` The first 200 of ${shown.length}.` : ''}</p>${sorting(closed)}${shown.length ? table((ORDER[ui.h.sort] ? [...shown].sort(ORDER[ui.h.sort]) : shown).slice(0, 200)) : '<p class="sub">No picks with this result.</p>'}</div>` : wait.length ? '' : empty('The history of picks starts today', 'Every pick is saved here by itself and settled after the match.');
     return h + '<p class="note">Every pick is saved at the best odds from the moment it first appeared, also the lost ones and those that later left the list. A retirement or a walkover is a refund: the stake comes back and the pick counts neither in the profit nor in the share of wins. Some bookmakers settle retirements differently, mainly after a full set.</p>';
   }
   function historyModel() {
-    const r = D.record || {}, over = D.matches.filter(m => m.state === 'post').reverse();
-    let h = `<div class="stats">${stat('Finished matches', num(r.matches || 0), 'since the start of the site', 'graded')}${stat('Winners named', r.matches ? pct(r.accuracy, 1) : '–', `in tests ${pct(D.report.recent.model.accuracy, 1)}`, 'accuracy')}</div><div style="height:16px"></div>`;
-    if (r.priced) h += `<div class="card"><h3>${word('Model, market and both together', 'blend')}</h3><p class="sub">The average error of the chances (log loss) in ${num(r.priced.matches)} matches with odds. Lower is better.</p><div class="scroll"><table><thead><tr><th></th>${th('Model', 'logloss')}${th('Market', 'logloss')}${th('Both', 'logloss')}</tr></thead><tbody><tr><td>Match winner</td><td>${num(r.priced.model, 4)}</td><td>${num(r.priced.market, 4)}</td><td>${num(r.priced.fair, 4)}</td></tr></tbody></table></div></div>`;
-    return h + (over.length ? `<div class="card"><h3>Last two days</h3><div class="scroll"><table class="wrap"><thead><tr><th>Match</th>${th('Forecast', 'forecast')}${th('Score', 'final', 'wide')}${th('Named', 'named', 'wide')}</tr></thead><tbody>${over.slice(0, 200).map(m => { const f = m.model >= .5 ? 1 : 2, ok = (m.result ? 1 : 2) === f; return `<tr><td><span class="name"><b>${esc(m.name1)} – ${esc(m.name2)}</b><small>${esc(m.event)}</small></span></td><td>${esc(last(m['name' + f]))} ${pct(Math.max(m.model, 1 - m.model))}<small class="thin ${ok ? 'pos">correct' : 'neg">wrong'}</small></td><td class="wide">${esc(m.score)}</td><td class="wide">${named(ok)}</td></tr>`; }).join('')}</tbody></table></div></div>` : empty('Nothing has finished yet', 'Forecasts are saved before every match and checked after it.'));
+    const days = span(), every = Object.entries(D.record?.days || {}), list = every.filter(([d]) => within(d, days)).sort((a, b) => a[0] < b[0] ? 1 : -1), add = xs => xs.reduce((a, [, v]) => a.map((x, i) => x + v[i]), [0, 0, 0, 0, 0, 0, 0]);
+    const [n, right, , priced, ...sums] = add(list), top = found(n, add(every)[0], 'match', 'matches'), over = D.matches.filter(m => m.state === 'post' && within(dayOf(m), days)).reverse();
+    if (!n && !over.length && filtered()) return top + empty('No finished matches here', 'Choose other days or clear the filters.');
+    let h = top + `<div class="stats">${stat('Finished matches', num(n), filtered() ? 'in the chosen days' : 'since the start of the site', 'graded')}${stat('Winners named', n ? pct(right / n, 1) : '–', n && filtered() ? `${num(right)} of ${num(n)}` : `in tests ${pct(D.report.recent.model.accuracy, 1)}`, 'accuracy')}</div><div style="height:16px"></div>`;
+    if (priced) h += `<div class="card"><h3>${word('Model, market and both together', 'blend')}</h3><p class="sub">The average error of the chances (log loss) in ${num(priced)} matches with odds. Lower is better.</p><div class="scroll"><table><thead><tr><th></th>${th('Model', 'logloss')}${th('Market', 'logloss')}${th('Both', 'logloss')}</tr></thead><tbody><tr><td>Match winner</td>${sums.map(x => `<td>${num(x / priced, 4)}</td>`).join('')}</tr></tbody></table></div></div>`;
+    if (list.length > 1) h += `<div class="card"><h3>Day by day</h3><div class="scroll"><table><thead><tr><th>Day</th>${th('Matches', 'graded')}${th('Accuracy', 'accuracy')}${th('Log loss', 'logloss')}</tr></thead><tbody>${list.slice(0, 60).map(([d, v]) => `<tr><td>${new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</td><td>${num(v[0])}</td><td>${pct(v[1] / v[0], 1)}</td><td>${num(v[2] / v[0], 4)}</td></tr>`).join('')}</tbody></table></div></div>`;
+    return h + (over.length ? `<div class="card"><h3>Matches</h3><p class="sub">Single matches are kept for two days. The numbers above cover all the chosen days.</p><div class="scroll"><table class="wrap"><thead><tr><th>Match</th>${th('Forecast', 'forecast')}${th('Score', 'final', 'wide')}${th('Named', 'named', 'wide')}</tr></thead><tbody>${over.slice(0, 200).map(m => { const f = m.model >= .5 ? 1 : 2, ok = (m.result ? 1 : 2) === f; return `<tr><td><span class="name"><b>${esc(m.name1)} – ${esc(m.name2)}</b><small>${esc(m.event)}</small></span></td><td>${esc(last(m['name' + f]))} ${pct(Math.max(m.model, 1 - m.model))}<small class="thin ${ok ? 'pos">correct' : 'neg">wrong'}</small></td><td class="wide">${esc(m.score)}</td><td class="wide">${named(ok)}</td></tr>`; }).join('')}</tbody></table></div></div>` : n ? '' : empty('Nothing has finished yet', 'Forecasts are saved before every match and checked after it.'));
   }
   function pageHistory() {
-    view.innerHTML = head('History', ui.hist === 'value' ? 'Whether betting the picks from the list pays.' : 'How often the model names the winner, also in matches without a pick.') + `<div class="tools" style="margin-top:0;margin-bottom:14px">${seg('hist', ui.hist, [['value', 'Value picks'], ['model', 'Model accuracy']], 'Part of the history')}${ui.hist === 'value' ? seg('tax', cfg.tax ? 1 : 0, [[1, 'after 12% tax'], [0, 'no tax']], 'Tax') : ''}</div>` + (ui.hist === 'value' ? `<p style="margin:0 0 14px"><a class="btn" target="_blank" rel="noopener" href="https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent('https://xtydan.github.io/TydanTennisEdge/tennisedge-typy.xlsx')}">Open in Excel</a></p>` + historyValue() : historyModel());
+    view.innerHTML = head('History', ui.hist === 'value' ? 'Whether betting the picks from the list pays.' : 'How often the model names the winner, also in matches without a pick.') + `<div class="tools" style="margin-top:0;margin-bottom:14px">${seg('hist', ui.hist, [['value', 'Value picks'], ['model', 'Model accuracy']], 'Part of the history')}${ui.hist === 'value' ? seg('tax', cfg.tax ? 1 : 0, [[1, 'after 12% tax'], [0, 'no tax']], 'Tax') : ''}</div>` + (ui.hist === 'value' ? `<p style="margin:0 0 14px"><a class="btn" target="_blank" rel="noopener" href="https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent('https://xtydan.github.io/TydanTennisEdge/tennisedge-typy.xlsx')}">Open in Excel</a></p>` : '') + filters() + '<div id="hbody"></div>';
+    historyBody();
   }
 
   // ---------------------------------------------------------------- model
@@ -378,10 +414,22 @@
     if (c.kind === 'total') c.line.total = Math.max(0, c.line.total);
     i.value = String(c.line[c.kind]); $('[data-answers]', box.parentElement).innerHTML = answers(d, d, c);
   }
+  /* the filters of History: the days are buttons, the rest are fields */
+  function chooseDays(k) {
+    const y = scrollY;
+    if (!k) Object.assign(ui.h, { span: 'all', from: '', to: '', kind: '', book: '', q: '' });
+    else { ui.h.span = k; if (k === 'dates') { ui.h.from ||= firstDay(); ui.h.to ||= lastDay(); } }
+    pageHistory(); scrollTo(0, y); $(`[data-span="${ui.h.span}"]`)?.focus({ preventScroll: true });
+  }
+  function setFilter(t) {
+    const k = t.dataset.h; if (ui.h[k] === t.value || t.type === 'date' && t.value && t.value < '2020') return;       // nothing new, or a year that is still being typed
+    ui.h[k] = t.value; const y = scrollY, inside = $('#hbody').contains(t); historyBody(); scrollTo(0, y); if (inside) $(`#hbody [data-h="${k}"]`)?.focus({ preventScroll: true });
+  }
   view.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     const s = b.dataset, focus = q => $(q)?.focus({ preventScroll: true });
-    if (s.step) setLine(b.closest('[data-calc]'), { step: +s.step });
+    if (s.span || s.clear != null) chooseDays(s.span);
+    else if (s.step) setLine(b.closest('[data-calc]'), { step: +s.step });
     else if (s.sex != null) { ui.sex = s.sex; again(); focus(`[data-sex="${s.sex}"]`); }
     else if (s.tax != null) { cfg.tax = s.tax === '1'; keepCfg(); again(); focus(`[data-tax="${s.tax}"]`); }
     else if (s.hist) { ui.hist = s.hist; again(); focus(`[data-hist="${s.hist}"]`); }
@@ -391,14 +439,16 @@
   });
   view.addEventListener('change', e => {
     const t = e.target;
-    if (t.id === 'net') { cfg.net = t.checked; keepCfg(); listMatches(); }
+    if (t.dataset.h) setFilter(t);
+    else if (t.id === 'net') { cfg.net = t.checked; keepCfg(); listMatches(); }
     else if (t.id === 'priced' || t.id === 'value') { ui[t.id] = t.checked; listMatches(); }
     else if (t.dataset.book) { const on = new Set(mine()); t.checked ? on.add(t.dataset.book) : on.delete(t.dataset.book); cfg.books = on.size ? [...on] : null; keepCfg(); again(); }
     else if (t.closest('[data-calc]')) setLine(t.closest('[data-calc]'), t.dataset.k === 'kind' ? { kind: t.value } : {});
   });
   view.addEventListener('input', e => {
     const t = e.target;
-    if (t.id === 'q') { ui.q = t.value; listMatches(); }
+    if (t.dataset.h === 'q') setFilter(t);
+    else if (t.id === 'q') { ui.q = t.value; listMatches(); }
     else if (t.id === 'pq') $('#ptable').innerHTML = playerTable(t.value);
     else if (t.dataset.find) {
       const i = +t.dataset.find, w = norm(t.value).split(/\s+/).filter(Boolean), box = t.nextElementSibling, hits = w.length && w.join('').length > 1 ? PLAYERS.filter(p => w.every(x => p.key.includes(x))).slice(0, 7) : [];

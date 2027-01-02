@@ -158,6 +158,15 @@ def test_a_pick_counts_at_the_price_of_its_first_appearance(tmp_path):
     assert len(rows) == 1 and rows[0]["result"] == "1" and rows[0]["model"] == "0.6" and rows[0]["mid"] == "5"
     s = journal.summary(tmp_path / "m")
     assert s["matches"] == 1 and s["accuracy"] == 1 and s["priced"]["model"] == pytest.approx(-math.log(0.60), abs=1e-3)
+    (day, v), = s["days"].items()                                     # the same numbers by the day of the match, for the filter in History
+    assert day == "2026-12-29" and v[:2] == [1, 1] and v[3] == 1 and v[2] == v[4] == pytest.approx(-math.log(0.60), abs=1e-3)
+
+
+def test_a_match_after_midnight_in_poland_belongs_to_the_new_day(tmp_path):
+    j = journal.load(tmp_path / "none.json")
+    journal.record(j, shown(starts="2026-12-29T23:30:00Z"), None, NOW)
+    journal.grade(j, {5: dict(p1=2, y=0, wo=0, ret=0, score="6-4 6-4")}, NOW + timedelta(days=2), tmp_path / "m")
+    assert list(journal.summary(tmp_path / "m")["days"]) == ["2026-12-30"]
 
 
 def test_a_pick_that_pays_after_tax_only_later_gets_that_price_there(tmp_path):

@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from .common import clean, expit, iso, parse_time, read_json, write_json
+from .common import clean, expit, iso, parse_time, read_json, warsaw_date, write_json
 from .market import TAX
 
 COLUMNS = ["date", "mid", "event", "women", "level", "surf", "q", "p1", "p2", "model", "market", "fair", "sharp1", "sharp2", "best1", "best2", "seen", "starts", "result", "score"]
@@ -148,18 +148,24 @@ def _loss(p: float, y: int) -> float:
 def summary(folder: Path) -> dict[str, Any]:
     """How the stored forecasts did: all matches, and those that also had a price."""
     n, right, loss, both, sums = 0, 0, 0.0, 0, [0.0, 0.0, 0.0]
+    # the same for every day: matches, named winners, error; then matches with a price and the errors of the model, the market and both
+    days: dict[str, list[float]] = {}
     for path in sorted(folder.glob("*.csv")):
         with path.open(encoding="utf-8", newline="") as fh:
             for r in csv.DictReader(fh):
                 p, y = float(r["model"]), int(r["result"])
                 n, right, loss = n + 1, right + ((p >= 0.5) == (y == 1)), loss + _loss(p, y)
+                d = days.setdefault(warsaw_date(r["starts"]) if r["starts"] else r["date"], [0, 0, 0.0, 0, 0.0, 0.0, 0.0])
+                d[0], d[1], d[2] = d[0] + 1, d[1] + ((p >= 0.5) == (y == 1)), d[2] + _loss(p, y)
                 if r["market"] and r["fair"]:
                     both += 1
+                    d[3] += 1
                     for i, c in enumerate(("model", "market", "fair")):
                         sums[i] += _loss(float(r[c]), y)
+                        d[4 + i] += _loss(float(r[c]), y)
     out: dict[str, Any] = dict(matches=n)
     if n:
-        out |= dict(accuracy=clean(right / n), log_loss=clean(loss / n))
+        out |= dict(accuracy=clean(right / n), log_loss=clean(loss / n), days={k: [clean(x, 3) if isinstance(x, float) else int(x) for x in v] for k, v in sorted(days.items())})
     if both:
         out["priced"] = dict(matches=both, model=clean(sums[0] / both), market=clean(sums[1] / both), fair=clean(sums[2] / both))
     return out
