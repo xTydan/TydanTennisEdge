@@ -6,7 +6,7 @@ name: Refresh
 on:
   push:
     branches: [main]
-    paths: ["tennisedge/**", "web/**", "models/**", "requirements.txt", ".github/workflows/pages.yml"]
+    paths: ["tennisedge/**", "web/**", "moved/**", "models/**", "requirements.txt", ".github/workflows/pages.yml"]
   workflow_dispatch:
   schedule:
     - cron: "11,41 * * * *"             # not on the full hour, when GitHub is busiest
@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: write
+      id-token: write                      # GitHub's signature that lets cs2edge.net recognise this workflow
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -67,9 +68,22 @@ jobs:
           git commit -m "Record of forecasts [skip ci]"
           git pull --rebase origin main
           git push origin HEAD:main
+      - name: Send the page to cs2edge.net
+        if: github.ref == 'refs/heads/main'
+        run: |
+          # the page opens only with an account of CS2EDGE; its server keeps the previous version until a new one arrives
+          tar -czf site.tgz -C site --exclude='*.xlsx' .
+          for pause in 0 15 45 90 180; do
+            sleep "$pause"
+            token=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://cs2edge.net" | jq -er .value) || continue
+            curl -sS --fail-with-body --max-time 120 -X PUT -H "Authorization: Bearer $token" -H "Content-Type: application/gzip" --data-binary @site.tgz https://cs2edge.net/api/ingest/site/tennis && exit 0
+          done
+          exit 1
+      # the old address only leads to the new one and keeps the workbook linked on Discord
+      - run: cp site/*.xlsx moved/
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: moved
 
   deploy:
     needs: build

@@ -2,7 +2,7 @@
 
 Prywatny model meczów tenisa, głównie z niższych turniejów ITF (M15, M25, W15, W35 i wyżej): szansa każdego zawodnika, sety i gemy, porównane z kursami bukmacherów. Działa na tej samej zasadzie co CS2EDGE i NBAEDGE.
 
-Strona: https://xtydan.github.io/TydanTennisEdge/
+Strona: https://cs2edge.net/tennis/ (trzeba się zalogować kontem CS2EDGE, wystarczy darmowe). Po każdym odświeżeniu workflow `pages.yml` wysyła gotową stronę na serwer CS2EDGE. Stary adres https://xtydan.github.io/TydanTennisEdge/ tylko tam przekierowuje i trzyma plik Excel, do którego prowadzą linki z Discorda.
 
 ## Jak liczy
 

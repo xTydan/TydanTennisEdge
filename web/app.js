@@ -264,7 +264,8 @@
   }
 
   // ---------------------------------------------------------------- frame
-  async function getJson(url) { const r = await fetch(url, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); return r.json(); }
+  // 401: logged out in the meantime; the server answers the page itself with the login form and then leads back here
+  async function getJson(url) { const r = await fetch(url, { cache: 'no-cache' }); if (r.status === 401) location.reload(); if (!r.ok) throw new Error(r.status); return r.json(); }
   const route = () => decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('/').filter(Boolean).concat('').slice(0, 3);
   function status() {
     const old = (Date.now() - new Date(D.generated_at)) / 60000 > 100, el = $('#fresh'); el.className = 'fresh ' + (old ? 'old' : 'ok'); el.title = 'Ostatnie odświeżenie kursów i prognoz'; $('span', el).textContent = (innerWidth < 860 ? '' : 'Kursy: ') + ago(D.generated_at);
@@ -318,5 +319,12 @@
   async function refresh() { try { const d = await getJson('data/index.json'); if (d.generated_at === D.generated_at) return; D = d; PLAYERS = null; detail.clear(); const el = document.activeElement; if (el && view.contains(el) && /INPUT|SELECT/.test(el.tagName)) status(); else again(); } catch { /* keep what is on the page */ } }
   addEventListener('hashchange', () => render());
   document.addEventListener('visibilitychange', () => { if (!document.hidden && D) refresh(); });
+  // the page is on cs2edge.net and opens with an account of CS2EDGE
+  const me = (path, method) => fetch(path, { method, headers: { 'X-CS2EDGE': '1' } });
+  me('/api/me', 'GET').then(r => r.ok ? r.json() : null).then(u => {
+    if (!u || !u.username) return;
+    $('.foot').insertAdjacentHTML('beforeend', `<br>Konto: <b>${esc(u.username)}</b> · <button type="button" id="logout">Wyloguj</button>`);
+    $('#logout').addEventListener('click', () => me('/api/logout', 'POST').finally(() => { location.href = '/login?next=tennis'; }));
+  }).catch(() => {});
   getJson('data/index.json').then(d => { D = d; render(); setInterval(refresh, 300000); setInterval(status, 60000); }).catch(() => { view.innerHTML = empty('Nie udało się wczytać prognoz', 'Odśwież stronę za chwilę. Jeśli to się powtarza, trwa publikowanie nowej wersji.'); });
 })();
