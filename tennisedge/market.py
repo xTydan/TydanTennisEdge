@@ -6,12 +6,16 @@
 * the market is Pinnacle where it has a price, plus the average of the other bookmakers. The closer the start, the more it
   knows: in December 2026 the model was far better than Pinnacle's opening prices (log loss 0.476 against 0.491) and slightly
   worse than its closing ones (0.471), so the weights move with the hours that are left (see at_hour);
-* no pick on a player with fewer than 8 matches in the archive: there the expected value did not come true;
+* on the big tours the bookmakers know more and the model, trained on ITF matches, less. So ATP, WTA and the challengers have
+  weights of their own (TOURS), and there the model gains nothing with the hours before the start, which was only seen on ITF;
+* only the surer picks: both players have 30 matches in the archive (on 2024-2026 picks with fewer brought 19% a bet instead
+  of 27%) and the fair chance is at least 40%. Long shots paid as well, but only one in three came in;
 * value = fair chance x odds - 1. Polish bookmakers take 12% of every stake as tax, which is the same as odds x 0.88;
-* a pick needs a value of 10%. On the archived prices of 2024-2026 picks from 5% brought 15% a bet and picks from 10% brought 20%:
-  half the bets, 72% of the profit, and some room should the real prices be worse than the archived ones. After tax 5% is enough,
-  because that already takes 19% before tax;
-* stake: a quarter of the Kelly fraction, 1 unit = 1% of the bankroll, between 0.5 and 3 units, about 15 units a day.
+* a pick needs a value of 12%: on the archived prices of 2024-2026 those between 10% and 12% brought only 6%. After tax 5% is
+  enough, because that already takes 19% before tax;
+* together these rules leave 2 ITF picks a day instead of 6, of which 61% won instead of 53%, at 26% a bet instead of 20%;
+* stake: an eighth of the Kelly fraction, 1 unit = 1% of the bankroll, between 0.5 and 2 units, about 8 units a day. With
+  these stakes and rules the deepest fall on 2024-2026 was 12 units, with the former ones 39.
 """
 from __future__ import annotations
 
@@ -24,13 +28,19 @@ from scipy.optimize import minimize
 from .common import clean, expit, logit
 
 TAX = 0.12
-MIN_EV, MIN_EV_TAX = 0.10, 0.05    # value needed for a pick, without tax and after tax
+MIN_EV, MIN_EV_TAX = 0.12, 0.05    # value needed for a pick, without tax and after tax
 MIN_ODDS, MAX_ODDS = 1.25, 5.0
-KELLY = 0.25
+MIN_CHANCE = 0.40                  # fair chance of a pick
+KELLY = 0.125
 UNIT = 0.01
-STAKE = (0.5, 3.0)
-DAY = 15.0                         # units on all picks of one day
-MIN_MATCHES = 8                    # no pick on a player with fewer matches in the archive: the bookmaker may know him, the model does not
+STAKE = (0.5, 2.0)
+DAY = 8.0                          # units on all picks of one day
+MIN_MATCHES = 30                   # no pick on a player with fewer matches in the archive: the bookmaker may know him, the model does not
+# [model, Pinnacle, others] on the big tours, learned like the ITF weights on the matches of 2024-2026 with prices: 11 683 ATP, 17 302 WTA,
+# 31 995 challengers. On ATP this left a quarter of the picks, and they brought 36% a bet instead of 10% (every year with the weights of the others)
+TOURS = {"ATP": dict(both=[0.36, 0.6746, 0.0], sharp=[0.3579, 0.6743], soft=[0.6142, 0.4312]),
+         "WTA": dict(both=[0.531, 0.465, 0.0], sharp=[0.5364, 0.4606], soft=[0.779, 0.2106]),
+         "CHALLENGER": dict(both=[0.4855, 0.5393, 0.0], sharp=[0.4855, 0.5409], soft=[0.7484, 0.266])}
 
 
 def _loss(z: np.ndarray, y: np.ndarray) -> float:
@@ -63,9 +73,11 @@ EARLY, LATE = (0.75, 0.33), 0.20
 EARLY_HOURS, MIDDLE_HOURS, LATE_HOURS = 12.0, 2.2, 1.0
 
 
-def at_hour(w: dict[str, Any], hours: float | None) -> dict[str, Any]:
-    """Weights for a match that starts in so many hours."""
+def at_hour(w: dict[str, Any], hours: float | None, tour: str = "ITF") -> dict[str, Any]:
+    """Weights for a match of this tour that starts in so many hours."""
     h = EARLY_HOURS if hours is None else min(EARLY_HOURS, max(LATE_HOURS, hours))
+    if tour != "ITF":
+        w, h = w | TOURS.get(tour, {}), min(h, MIDDLE_HOURS)
     out = dict(w)
     for case in ("both", "sharp", "soft"):
         model, books = w[case][0], w[case][1:]
@@ -80,13 +92,13 @@ def at_hour(w: dict[str, Any], hours: float | None) -> dict[str, Any]:
     return out
 
 
-def good(ev: Any, odds: Any, tax: float = 0.0) -> Any:
-    """Is a price good enough for a pick? ev: the value after this tax."""
-    return (ev >= (MIN_EV_TAX if tax else MIN_EV)) & (odds >= MIN_ODDS) & (odds <= MAX_ODDS)
+def good(ev: Any, odds: Any, chance: Any, tax: float = 0.0) -> Any:
+    """Is a price good enough for a pick? ev: the value after this tax; chance: the fair one."""
+    return (chance >= MIN_CHANCE) & (ev >= (MIN_EV_TAX if tax else MIN_EV)) & (odds >= MIN_ODDS) & (odds <= MAX_ODDS)
 
 
 def stake(chance: float, odds: float, tax: float = 0.0) -> float:
-    """Units: quarter Kelly."""
+    """Units: an eighth of Kelly."""
     o = odds * (1 - tax)
     if o <= 1:
         return 0.0
@@ -102,14 +114,14 @@ def read_market(odds: list[dict[str, Any]], w: dict[str, Any]) -> tuple[float | 
     return (w["pin_slope"] * sharp[0] if sharp else None), (w["mar_slope"] * sum(soft) / len(soft) if soft else None)
 
 
-def judge(match: dict[str, Any], w: dict[str, Any], hours: float | None, playable: set[str]) -> dict[str, Any] | None:
+def judge(match: dict[str, Any], w: dict[str, Any], hours: float | None, playable: set[str], tour: str = "ITF") -> dict[str, Any] | None:
     """Adds market and fair chance of player 1 and the best prices to a match; returns the pick, if there is one."""
     odds = match["odds"]
     sharp, soft = read_market(odds, w)
     match["market"] = match["fair"] = match["sharp1"] = match["sharp2"] = match["best1"] = match["best2"] = None
     if sharp is None and soft is None:
         return None
-    now = at_hour(w, hours)
+    now = at_hour(w, hours, tour)
     nan = float("nan")
     fair = float(mix(logit(match["model"]), nan if sharp is None else sharp, nan if soft is None else soft, now))
     # what bookmakers think, without the model
@@ -128,7 +140,7 @@ def judge(match: dict[str, Any], w: dict[str, Any], hours: float | None, playabl
         k, p, q = top[f"k{side}"], expit(fair if side == 1 else -fair), match["model"] if side == 1 else 1 - match["model"]
         match[f"best{side}"] = k
         ev = p * k - 1
-        if good(ev, k):
+        if good(ev, k, p):
             after = p * k * (1 - TAX) - 1
             picks.append(dict(mid=match["mid"], side=side, book=top["book"], odds=k, fair=clean(p), model=clean(q), market=clean(match["market"] if side == 1 else 1 - match["market"]), ev=clean(ev), ev_tax=clean(after),
                               taxed=bool(after >= MIN_EV_TAX), units=stake(p, k), units_tax=stake(p, k, TAX) if after >= MIN_EV_TAX else 0.0, limit=clean((1 + MIN_EV) / p, 2), limit_tax=clean((1 + MIN_EV_TAX) / p / (1 - TAX), 2)))
@@ -146,4 +158,4 @@ def share_out(picks: list[dict[str, Any]], day: Any) -> None:
                 x[key] = max(0.1, round(x[key] * min(1.0, DAY / total[day(x)]), 1))
 
 
-__all__ = ["at_hour", "judge", "read_market", "share_out", "TAX", "MIN_EV", "MIN_EV_TAX", "MIN_ODDS", "MAX_ODDS", "KELLY", "UNIT", "STAKE", "DAY", "mix_weights", "mix", "good", "stake", "clean", "expit", "logit"]
+__all__ = ["at_hour", "judge", "read_market", "share_out", "TAX", "MIN_EV", "MIN_EV_TAX", "MIN_ODDS", "MAX_ODDS", "MIN_CHANCE", "MIN_MATCHES", "TOURS", "KELLY", "UNIT", "STAKE", "DAY", "mix_weights", "mix", "good", "stake", "clean", "expit", "logit"]

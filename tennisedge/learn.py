@@ -158,7 +158,7 @@ class Trainer:
             e1, e2 = p * k1 * (1 - tax) - 1, (1 - p) * k2 * (1 - tax) - 1
             first = e1 >= e2
             ev, odds, win = np.where(first, e1, e2), np.where(first, k1, k2), np.where(first, self.y, 1 - self.y)
-            pick = ok & market.good(ev, odds, tax) & (self.s[["n_1", "n_2"]].min(axis=1).to_numpy() >= market.MIN_MATCHES)
+            pick = ok & market.good(ev, odds, np.where(first, p, 1 - p), tax) & (self.s[["n_1", "n_2"]].min(axis=1).to_numpy() >= market.MIN_MATCHES)
             for label, rows in [(str(v), pick & (self.year == v)) for v in range(TESTED_FROM + 1, self.last + 1)] + [("razem", pick)]:
                 gain = np.where(win[rows] == 1, odds[rows] * (1 - tax) - 1, -1.0)
                 if len(gain):

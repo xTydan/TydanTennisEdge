@@ -11,8 +11,8 @@ Strona: https://xtydan.github.io/TydanTennisEdge/
 3. **Forma, zmęczenie i historia zawodnika.** Wyniki powyżej i poniżej oczekiwań, przerwy, liczba gemów z ostatnich dni, krecze, doświadczenie na tym poziomie i na tej nawierzchni. Od wersji 1.1 także: jak długo ktoś gra zawodowo (młodzi rosną, starsi słabną), jak poszło mu w poprzednich rundach tego turnieju i ile gemów tam zagrał, kiedy ostatnio przegrał, seria, zmiana kraju i nawierzchni, rozstawienie, dzika karta, gra u siebie.
 4. **Zwycięzca.** Uczenie maszynowe (LightGBM) łączy to wszystko. Patrzy na mecz z obu stron, więc kolejność zawodników nic nie zmienia.
 5. **Sety i gemy.** Mecz rozgrywany punkt po punkcie tak, żeby zgadzał się z szansą na zwycięstwo i z tym, jak mocno liczy się tu serwis. Daje szanse na 2:0, 2:1, każdą liczbę gemów i każdy handicap. To kalkulator, nie typy: w liczbie gemów rynek był dokładniejszy od modelu.
-6. **Uczciwa szansa.** Model połączony z kursami. Pinnacle liczy się najmocniej, bo ma najniższą marżę. Strona pokazuje też kursy rynku po odjęciu marży (przełącznik „Kursy bez marży”). Pół dnia przed meczem model waży ok. 70%, a tuż przed startem 40–50%, bo wtedy rynek wie już więcej.
-7. **Typ i stawka.** Typ powstaje, gdy średni zysk przy najlepszym kursie polskiego bukmachera wynosi co najmniej 10% (po podatku 5%), kurs mieści się między 1.25 a 5.00, a obaj zawodnicy mają w archiwum co najmniej 8 meczów. Stawka to jedna czwarta Kelly'ego: od 0,5 do 3 jednostek na typ i ok. 15 na dzień. Jednostka to 1% budżetu. Strona liczy z podatkiem 12% albo bez niego.
+6. **Uczciwa szansa.** Model połączony z kursami. Pinnacle liczy się najmocniej, bo ma najniższą marżę. Strona pokazuje też kursy rynku po odjęciu marży (przełącznik „Kursy bez marży”). Pół dnia przed meczem model waży ok. 70%, a tuż przed startem 40–50%, bo wtedy rynek wie już więcej. Na turniejach ATP, WTA i challengerach model ma osobne, niższe wagi (przy kursie Pinnacle ok. 36%, 54% i 49%), policzone na meczach z lat 2024–2026.
+7. **Typ i stawka.** Typ powstaje, gdy średni zysk przy najlepszym kursie polskiego bukmachera wynosi co najmniej 12% (po podatku 5%), uczciwa szansa to co najmniej 40%, kurs mieści się między 1.25 a 5.00, a obaj zawodnicy mają w archiwum co najmniej 30 meczów. Stawka to jedna ósma Kelly'ego: od 0,5 do 2 jednostek na typ i ok. 8 na dzień. Jednostka to 1% budżetu. Strona liczy z podatkiem 12% albo bez niego.
 
 ## Czy działa
 
@@ -40,8 +40,8 @@ Zasady typów na dawnych kursach, przeliczonych na polską marżę (10%), stawka
 
 | | Typy | Raz na | Średni kurs | Zwrot |
 |---|---|---|---|---|
-| Bez podatku, zysk od 10% | 8 504 | 25 meczów z kursem | 2.46 | +24,1% ±2,7 |
-| Po podatku 12%, zysk od 5% | 2 518 | 84 mecze z kursem | 2.80 | +19,3% ±4,9 |
+| Bez podatku, zysk od 12% | 2 781 | 76 meczów z kursem | 2.11 | +27,8% ±3,9 |
+| Po podatku 12%, zysk od 5% | 930 | 227 meczów z kursem | 2.34 | +26,6% ±6,7 |
 
 **To górna granica, nie obietnica**, bo nie wiadomo, o której godzinie były kursy z archiwum. Dokładną historię cen ma 1 011 meczów z grudnia 2026 r. Wnioski z nich (policzone jeszcze dla wersji 1.0):
 
