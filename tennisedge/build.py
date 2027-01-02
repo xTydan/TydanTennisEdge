@@ -135,7 +135,7 @@ def build(now: datetime, out: Path, models_dir: Path = MODELS, data: Path = DATA
         if at and at <= now - timedelta(minutes=0 if not offers else 15) or r.status in ("PA", "IP"):
             base |= dict(state="in", odds=[]) | {k: old[k] for k in ("model", "market", "fair", "best1", "best2") if old.get(k) is not None}
         hours = (at - now).total_seconds() / 3600 if at else None
-        pick = market.judge(base, p["market"], hours, playable) if base["state"] == "pre" else None
+        pick = market.judge(base, p["market"], hours, playable, str(r.tour)) if base["state"] == "pre" else None
         if pick and min(known) < market.MIN_MATCHES:
             pick = None
         if base["state"] == "pre":
@@ -179,7 +179,7 @@ def build(now: datetime, out: Path, models_dir: Path = MODELS, data: Path = DATA
     payload = dict(
         version=MODEL_VERSION, generated_at=iso(now), trained_at=p["trained_at"], matches_known=int(len(done)), itf_known=int((done.tour == "ITF").sum()), players_known=p["players"], sources=src.rows,
         books={k: dict(name=b.name, polish=b.polish, url=b.url) for k, b in odds.BOOKS.items()}, scale=pl.POINTS,
-        rules=dict(tax=market.TAX, min_ev=market.MIN_EV, min_ev_tax=market.MIN_EV_TAX, min_odds=market.MIN_ODDS, max_odds=market.MAX_ODDS, kelly=market.KELLY, stake=list(market.STAKE), day=market.DAY, matches=market.MIN_MATCHES),
+        rules=dict(tax=market.TAX, min_ev=market.MIN_EV, min_ev_tax=market.MIN_EV_TAX, min_odds=market.MIN_ODDS, max_odds=market.MAX_ODDS, min_chance=market.MIN_CHANCE, kelly=market.KELLY, stake=list(market.STAKE), day=market.DAY, matches=market.MIN_MATCHES),
         matches=shown, picks=sorted(picks, key=lambda x: -x["ev"]), history=sorted(j["picks"], key=lambda x: (x["starts"] or "", x["at"]), reverse=True)[:600],
         record=journal.summary(data / "matches"), report=read_json(models_dir / "report.json") or {})
     write_json(out / "data" / "index.json", payload)

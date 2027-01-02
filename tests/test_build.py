@@ -30,7 +30,7 @@ def refresh(monkeypatch, tmp_path):
 
     def quotes(at, ahead):
         q = lambda b, i, k1, k2: odds.quote(b, names[i[0]], names[i[1]], tomorrow, k1, k2)  # noqa: E731
-        return dict(superbet=[q("superbet", (1, 5), 4.8, 1.17), q("superbet", (3, 7), 1.17, 4.8)], pinnacle=[q("pinnacle", (5, 1), 1.9, 1.95)]), dict(etoto="HTTP 403")
+        return dict(superbet=[q("superbet", (1, 5), 4.8, 1.17), q("superbet", (3, 7), 1.75, 2.05)], pinnacle=[q("pinnacle", (5, 1), 1.9, 1.95)]), dict(etoto="HTTP 403")
     monkeypatch.setattr(archive, "load", lambda now=None: (state["m"], who))
     monkeypatch.setattr(archive, "newest", lambda now: state["now"] - timedelta(minutes=20))
     monkeypatch.setattr(odds, "read_all", quotes)

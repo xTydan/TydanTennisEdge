@@ -131,7 +131,7 @@ def test_words():
     e = discord.embed(pick())
     f = {x["name"]: x["value"] for x in e["fields"]}
     assert e["title"] == "Ke Ren wygra" and "Jovanovic" in e["description"]
-    assert f["Kurs"] == "**2.57** Superbet" and f["Graj do kursu"] == "2.19" and f["Z podatkiem"] == "+13,8%, stawka 2,7 j."
+    assert f["Kurs"] == "**2.57** Superbet" and f["Graj do kursu"] == "2.23" and f["Z podatkiem"] == "+13,8%, stawka 2,7 j."
     assert "Mirjana Jovanovic wygra" == discord.embed(pick(side=2))["title"]
 
 
@@ -145,4 +145,4 @@ def test_balance_like_on_the_page():
 def test_roi_above_the_table():
     assert discord.summary([])[0].endswith("brak rozliczonych typów")
     lines = discord.summary([pick(status="won", profit=1.57, profit_tax=1.262), pick(**LOST, taxed=False), pick()])
-    assert lines[0] == "ROI bez podatku: +28,5% (1 j.), +28,5% (¼ Kelly), 2 typy" and lines[-1] == "Trafione 1 z 2, czekają na wynik: 1"
+    assert lines[0] == "ROI bez podatku: +28,5% (1 j.), +28,5% (Kelly), 2 typy" and lines[-1] == "Trafione 1 z 2, czekają na wynik: 1"

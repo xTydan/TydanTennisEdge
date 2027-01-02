@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 NOW = datetime(2026, 12, 28, 18, 0, tzinfo=timezone.utc)
 W = dict(pin_slope=1.09, mar_slope=1.22, both=[0.50, 0.39, 0.12], sharp=[0.53, 0.49], soft=[0.67, 0.37])
 PL = {"superbet", "etoto"}
-RULES = dict(min_ev=mk.MIN_EV, min_ev_tax=mk.MIN_EV_TAX, min_odds=mk.MIN_ODDS, max_odds=mk.MAX_ODDS, kelly=mk.KELLY, stake=list(mk.STAKE), day=mk.DAY)
+RULES = dict(min_ev=mk.MIN_EV, min_ev_tax=mk.MIN_EV_TAX, min_odds=mk.MIN_ODDS, max_odds=mk.MAX_ODDS, min_chance=mk.MIN_CHANCE, kelly=mk.KELLY, stake=list(mk.STAKE), day=mk.DAY)
 
 
 def match(model=0.6, **books):
@@ -56,7 +56,7 @@ def test_value_is_judged_on_the_fair_chance_at_the_best_polish_price():
     assert p["side"] == 1 and p["book"] == "etoto" and p["odds"] == 2.0
     assert x["market"] < x["fair"] < 0.70 and p["ev"] == pytest.approx(x["fair"] * 2 - 1, abs=2e-4) and p["ev_tax"] == pytest.approx(x["fair"] * 2 * 0.88 - 1, abs=2e-4)
     assert (x["best1"], x["best2"], x["sharp1"]) == (2.0, 1.75, 1.80)
-    assert p["limit"] == pytest.approx(1.10 / x["fair"], abs=0.01) and p["limit_tax"] == pytest.approx(1.05 / x["fair"] / 0.88, abs=0.01)
+    assert p["limit"] == pytest.approx(1.12 / x["fair"], abs=0.01) and p["limit_tax"] == pytest.approx(1.05 / x["fair"] / 0.88, abs=0.01)
 
 
 def test_no_pick_without_a_reason():
@@ -64,14 +64,31 @@ def test_no_pick_without_a_reason():
     assert mk.judge(match(0.9, pinnacle=(1.8, 2.05)), W, 20, PL) is None                       # nobody in Poland offers it
     assert mk.judge(match(0.5), W, 20, PL) is None
     long = match(0.40, superbet=(6.0, 1.08))
-    assert mk.judge(long, W, 20, PL) is None and long["fair"] * 6 > 1.10                        # odds above the limit
+    assert mk.judge(long, W, 20, PL) is None and long["fair"] * 6 > 1.12                        # odds above the limit
 
 
-def test_ten_percent_without_tax_and_five_after_it():
-    small, enough, much = (mk.judge(match(0.5, superbet=(k, 1.5)), dict(W, soft=[1.0, 1e-6]), mk.MIDDLE_HOURS, PL) for k in (2.18, 2.22, 2.42))
-    assert small is None and enough["ev"] == pytest.approx(0.11) and not enough["taxed"] and enough["units_tax"] == 0
+def test_twelve_percent_without_tax_and_five_after_it():
+    small, enough, much = (mk.judge(match(0.5, superbet=(k, 1.5)), dict(W, soft=[1.0, 1e-6]), mk.MIDDLE_HOURS, PL) for k in (2.22, 2.26, 2.42))
+    assert small is None and enough["ev"] == pytest.approx(0.13) and not enough["taxed"] and enough["units_tax"] == 0
     assert much["taxed"] and much["ev_tax"] == pytest.approx(0.0648)
-    assert mk.good(0.06, 2.0, mk.TAX) and not mk.good(0.06, 2.0)
+    assert mk.good(0.06, 2.0, 0.5, mk.TAX) and not mk.good(0.06, 2.0, 0.5)
+
+
+def test_only_the_surer_side():
+    plain = dict(W, soft=[1.0, 1e-6])
+    assert mk.judge(match(0.38, superbet=(3.20, 1.30)), plain, mk.MIDDLE_HOURS, PL) is None                  # 22% of value, but it comes in twice in five times at best
+    assert mk.judge(match(0.41, superbet=(3.20, 1.30)), plain, mk.MIDDLE_HOURS, PL)["side"] == 1
+
+
+def test_big_tours_trust_the_bookmakers_more():
+    fair = {}
+    for tour in ("ITF", "CHALLENGER", "WTA", "ATP"):
+        x = match(0.60, pinnacle=(2.2, 1.7), superbet=(2.3, 1.62))
+        mk.judge(x, W, 20, PL, tour)
+        fair[tour] = x["fair"]
+    assert fair["ITF"] > fair["WTA"] > fair["CHALLENGER"] > fair["ATP"] > 0.43
+    assert mk.at_hour(W, 20, "ATP") == mk.at_hour(W, 3, "ATP") and mk.at_hour(W, 20) != mk.at_hour(W, 3)       # no more trust long before the start
+    assert mk.at_hour(W, 1, "ATP")["sharp"][0] < mk.TOURS["ATP"]["sharp"][0] and mk.at_hour(W, 20, "OTHER")["both"] == pytest.approx(W["both"])
 
 
 def test_the_other_side_is_the_mirror():
@@ -80,8 +97,8 @@ def test_the_other_side_is_the_mirror():
     assert p["side"] == 2 and q["side"] == 1 and p["ev"] == pytest.approx(q["ev"], abs=1e-3) and a["fair"] == pytest.approx(1 - b["fair"], abs=1e-3)
 
 
-def test_stake_is_a_quarter_of_kelly_and_a_day_has_a_budget():
-    assert mk.stake(0.55, 2.0) == pytest.approx(2.5) and mk.stake(0.95, 2.0) == 3.0 and mk.stake(0.505, 2.0) == 0.5 and mk.stake(0.9, 1.1, 0.12) == 0.0
+def test_stake_is_an_eighth_of_kelly_and_a_day_has_a_budget():
+    assert mk.stake(0.56, 2.0) == pytest.approx(1.5) and mk.stake(0.95, 2.0) == 2.0 and mk.stake(0.505, 2.0) == 0.5 and mk.stake(0.9, 1.1, 0.12) == 0.0
     picks = [dict(units=3.0, units_tax=0.0, d=1) for _ in range(10)] + [dict(units=2.0, units_tax=1.0, d=2)]
     mk.share_out(picks, lambda x: x["d"])
     assert sum(x["units"] for x in picks[:10]) == pytest.approx(mk.DAY) and picks[-1]["units"] == 2.0 and picks[-1]["units_tax"] == 1.0 and picks[0]["units_tax"] == 0.0

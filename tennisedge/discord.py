@@ -127,11 +127,11 @@ COLUMNS: list[tuple[str, int, str, Callable[[dict[str, Any]], Any]]] = [
     ("Status", 12, "text", lambda x: STATUS[x["status"]]),
     ("Wynik meczu", 16, "text", lambda x: (x["score"] + (" krecz" if x.get("ret") else "")) if x.get("score") else None),
     ("Zysk przy 1 j.", 13, "gain", lambda x: _gain(x, "profit")),
-    ("Zysk ¼ Kelly", 10, "gain", lambda x: _gain(x, "profit", "units")),
+    ("Zysk Kelly", 10, "gain", lambda x: _gain(x, "profit", "units")),
     ("Kurs wobec ostatniego", 13, "spct", lambda x: x.get("closing")),
     ("Kurs (z podatkiem)", 12, "odds", lambda x: (x.get("odds_tax") or x["odds"]) if x["taxed"] else None),
     ("Stawka z podatkiem (j.)", 12, "stake", lambda x: x["units_tax"] if x["taxed"] else None),
-    ("Zysk ¼ Kelly po podatku", 13, "gain", lambda x: _gain(x, "profit_tax", "units_tax")),
+    ("Zysk Kelly po podatku", 13, "gain", lambda x: _gain(x, "profit_tax", "units_tax")),
 ]
 
 
@@ -151,7 +151,7 @@ def tally(bets: list[tuple[float, float]]) -> dict[str, Any]:
 def roi_line(name: str, t: dict[str, Any]) -> str:
     if not t["n"]:
         return f"{name}: brak rozliczonych typów"
-    return f"{name}: {signed(100 * t['roi'])}% (1 j.), {signed(100 * t['kroi'])}% (¼ Kelly), {t['n']} {plural(t['n'], 'typ', 'typy', 'typów')}"
+    return f"{name}: {signed(100 * t['roi'])}% (1 j.), {signed(100 * t['kroi'])}% (Kelly), {t['n']} {plural(t['n'], 'typ', 'typy', 'typów')}"
 
 
 def summary(picks: list[dict[str, Any]]) -> list[str]:
@@ -213,7 +213,7 @@ def workbook(picks: list[dict[str, Any]], now: datetime) -> bytes:
         total.write_string(3, c, name, head)
     waiting = sum(x["status"] == "pending" for x in picks)
     lines = [("Rozliczone typy", "int", "n"), ("Trafione", "int", "won"), ("Skuteczność", "pct", None), ("Zysk, stawka 1 j. (j.)", "gain", "flat"), ("ROI, stawka 1 j.", "spct", "roi"),
-             ("Postawione, ¼ Kelly (j.)", "stake", "staked"), ("Zysk, ¼ Kelly (j.)", "gain", "kelly"), ("ROI, ¼ Kelly", "spct", "kroi")]
+             ("Postawione, Kelly (j.)", "stake", "staked"), ("Zysk, Kelly (j.)", "gain", "kelly"), ("ROI, Kelly", "spct", "kroi")]
     for r, (name, kind, key) in enumerate(lines, 4):
         total.write_string(r, 0, name, form["text"])
         for c, t in enumerate(results.values(), 1):
