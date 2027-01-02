@@ -77,7 +77,7 @@ def lowest(odds: float) -> str:
 
 # ---------------------------------------------------------------- what a pick of this site looks like
 TITLE, ICON, FILE = "TENNISEDGE", "🎾", "tennisedge-typy.xlsx"
-PAGE = "https://cs2edge.net/tennis/#/mecz/"
+PAGE = "https://cs2edge.net/tennis/#/match/"
 KEPT = NOW / "record"
 SITE = "https://xtydan.github.io/TydanTennisEdge/"
 # Microsoft's viewer shows a public workbook in the browser, nothing is downloaded. It cannot log in, so the file stays on the old address

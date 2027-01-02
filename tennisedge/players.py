@@ -8,7 +8,6 @@ import pandas as pd
 from .archive import CLAY, HARD
 from .common import clean, day_date
 
-SURFACE = {0: "twarda", 1: "twarda w hali", 2: "mączka", 3: "trawa", 4: "dywan"}
 MIX = {"n250": 0.5, "n500": 0.5}                 # the two fits that say most
 POINTS = 512                                     # one unit of strength in points of an Elo-like scale (400 points = 10 to 1)
 AVERAGE = 1500

@@ -25,8 +25,10 @@ DETAILS = NOW / "details"           # forecasts of the matches on the page
 AHEAD = timedelta(hours=60)         # how far ahead prices are read
 FEWER = 0.99                        # the archive must not be smaller than the one the model has learned from
 WAITING = ("TP", "PA", "IP", "")    # match status in the draws: to be played, being played
-ROUND = {"Qualifying round 1": "kwalifikacje, 1. runda", "Qualifying round 2": "kwalifikacje, 2. runda", "Qualifying final": "finał kwalifikacji", "Round of 128": "1/64 finału", "Round of 64": "1/32 finału",
-         "Round of 32": "1/16 finału", "Round of 16": "1/8 finału", "Quarterfinals": "ćwierćfinał", "Semifinals": "półfinał", "Final": "finał"}
+ROUND = {"Qualifying round 1": "qualifying, round 1", "Qualifying round 2": "qualifying, round 2", "Qualifying final": "qualifying, final round", "Round of 128": "round of 128", "Round of 64": "round of 64",
+         "Round of 32": "round of 32", "Round of 16": "round of 16", "Quarterfinals": "quarter-final", "Semifinals": "semi-final", "Final": "final"}
+# the record kept the names in Polish until 2 January 2027; finished matches stay on the page for two days
+ROUND_BEFORE = dict(zip(("kwalifikacje, 1. runda", "kwalifikacje, 2. runda", "finał kwalifikacji", "1/64 finału", "1/32 finału", "1/16 finału", "1/8 finału", "ćwierćfinał", "półfinał", "finał"), ROUND.values()))
 
 
 class Sources:
@@ -59,8 +61,8 @@ def table_for(done: pd.DataFrame, coming: pd.DataFrame, asks: pd.DataFrame, star
     return pd.concat(parts, ignore_index=True).sort_values(["day", "start_day", "ro", "mid"], kind="stable").reset_index(drop=True)
 
 
-REASONS = {"Siła (wszystkie wyniki)": ("n60", "n120", "n250", "n500", "n1100", "elo", "elos"), "Kursy z poprzednich meczów": ("m120", "m400"), "Forma": ("fast", "slow", "mfast", "mslow", "last_res", "last_share", "ev_res", "streak", "lossdays"),
-           "Doświadczenie i poziom": ("n", "n365", "ns", "lv", "n120i", "n250i", "n1100i", "m120i", "m400i", "career", "tour365", "nat_n", "surf60"), "Rytm gry i zmęczenie": ("n30", "n90", "rest", "g2", "g7", "hurt", "n14", "lastday_g", "ev_m", "ev_g", "wo_last", "travel", "newsurf")}
+REASONS = {"Strength (all results)": ("n60", "n120", "n250", "n500", "n1100", "elo", "elos"), "Odds from earlier matches": ("m120", "m400"), "Form": ("fast", "slow", "mfast", "mslow", "last_res", "last_share", "ev_res", "streak", "lossdays"),
+           "Experience and level": ("n", "n365", "ns", "lv", "n120i", "n250i", "n1100i", "m120i", "m400i", "career", "tour365", "nat_n", "surf60"), "Rhythm and fatigue": ("n30", "n90", "rest", "g2", "g7", "hurt", "n14", "lastday_g", "ev_m", "ev_g", "wo_last", "travel", "newsurf")}
 
 
 def reasons(model: Any, s: pd.DataFrame, m: pd.DataFrame) -> list[dict[str, float]]:
@@ -73,7 +75,7 @@ def reasons(model: Any, s: pd.DataFrame, m: pd.DataFrame) -> list[dict[str, floa
     rest = [c for c in x.columns if not any(c in g for g in groups.values())]
     for i in range(len(x)):
         row = {name: clean(x[cols].iloc[i].sum(), 3) for name, cols in groups.items()}
-        out.append(row | {"Warunki meczu": clean(x[rest].iloc[i].sum(), 3)})
+        out.append(row | {"Match conditions": clean(x[rest].iloc[i].sum(), 3)})
     return out
 
 
@@ -91,7 +93,7 @@ def build(now: datetime, out: Path, models_dir: Path = MODELS, data: Path = DATA
     women = {**dict(zip(m.p1, m.women)), **dict(zip(m.p2, m.women))}
     fresh = archive.newest(now)
     age = (now - fresh) if fresh else None
-    src.add("Wyniki i drabinki ITF", bool(age is not None and age < timedelta(hours=6)), f"stan z {fresh.astimezone(WARSAW):%d.%m, %H:%M}, " + f"{len(done):,} meczów od 2017 r.".replace(",", "\u00a0") if fresh else "nie wiadomo, z kiedy")
+    src.add("Results and draws", bool(age is not None and age < timedelta(hours=6)), f"as of {fresh.astimezone(WARSAW).day} {fresh.astimezone(WARSAW):%b, %H:%M} Warsaw time, {len(done):,} matches since 2017" if fresh else "nobody knows from when")
     # prices
     quotes, errors = odds.read_all(now, AHEAD)
     linked, left = fixtures.link(quotes, coming, names)
@@ -111,11 +113,11 @@ def build(now: datetime, out: Path, models_dir: Path = MODELS, data: Path = DATA
     z = fc.both_views(models.win, cs, c) if len(c) else np.array([])
     why = reasons(models.win, cs, c) if len(c) else []
     for key in fixtures.turned_books(linked, {int(i): float(v) for i, v in zip(c.mid, z)} if len(c) else {}):
-        errors[key] = "faworyci odwrotnie niż w modelu, kursy pominięte"
+        errors[key] = "favourites the other way round than in the model, odds left out"
         linked = {mid: [o for o in v if o["book"] != key] for mid, v in linked.items()}
     for key, book in odds.BOOKS.items():
         n = sum(any(o["book"] == key for o in v) for v in linked.values())
-        src.add(book.name, key not in errors, errors.get(key) or (f"kursy na {n} meczów ITF" if n else "nie ma teraz meczów ITF"))
+        src.add(book.name, key not in errors, errors.get(key) or (f"odds for {n} match{'es' if n != 1 else ''}" if n else "no matches of ours right now"))
     serve = usual_serve(c) + cs.serve_1.to_numpy(float) + cs.serve_2.to_numpy(float) if len(c) else []
     careers = pl.Careers(done, {*c.p1, *c.p2}, names, nations, today)
     playable = {k for k, b in odds.BOOKS.items() if b.polish}
@@ -204,7 +206,7 @@ def finished(j: dict[str, Any], have: set[int], now: datetime) -> list[dict[str,
         if int(mid) in have or e["status"] == "pending" or now - parse_time(e.get("starts") or e["at"]) > timedelta(hours=48):
             continue
         keep = ("event", "women", "level", "surf", "q", "round", "p1", "p2", "name1", "name2", "starts", "model", "market", "fair", "best1", "best2", "score")
-        out.append({k: e.get(k) for k in keep} | dict(mid=int(mid), day=warsaw_date(e.get("starts") or e["at"]), state="void" if e["status"] == "void" else "post", result=e.get("result"), ret=e.get("ret", 0), odds=[], pick=0))
+        out.append({k: e.get(k) for k in keep} | dict(round=ROUND_BEFORE.get(e.get("round"), e.get("round")), mid=int(mid), day=warsaw_date(e.get("starts") or e["at"]), state="void" if e["status"] == "void" else "post", result=e.get("result"), ret=e.get("ret", 0), odds=[], pick=0))
     return out
 
 

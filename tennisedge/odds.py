@@ -286,13 +286,13 @@ def read_all(now: datetime, ahead: timedelta = timedelta(hours=60)) -> tuple[dic
             found = read(web, now, now + ahead)
             quotes[key] = [q for q in found or [] if now - timedelta(minutes=30) <= q.starts <= now + ahead]
             if found is not None and not quotes[key]:
-                errors[key] = "odpowiada, ale bez kursów"
+                errors[key] = "answers, but without odds"
                 LOG.info("%s answers in this form: %s; markets: %s", key, shape(web.last)[:900], dict(market_names(web.last).most_common(12)))
         except OddsError as exc:
             errors[key] = str(exc)
         except (KeyError, TypeError, ValueError, AttributeError) as exc:             # the page has changed its form
             LOG.exception("%s", key)
-            errors[key] = f"inny format danych ({type(exc).__name__})"
+            errors[key] = f"the data has a new format ({type(exc).__name__})"
         LOG.info("%s: %s quotes%s", key, len(quotes.get(key, [])), f", {errors[key]}" if key in errors else "")
     return quotes, errors
 
