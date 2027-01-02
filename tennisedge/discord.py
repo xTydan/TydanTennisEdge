@@ -77,10 +77,10 @@ def lowest(odds: float) -> str:
 
 # ---------------------------------------------------------------- what a pick of this site looks like
 TITLE, ICON, FILE = "TENNISEDGE", "🎾", "tennisedge-typy.xlsx"
-PAGE = "https://xtydan.github.io/TydanTennisEdge/#/mecz/"
+PAGE = "https://cs2edge.net/tennis/#/mecz/"
 KEPT = NOW / "record"
 SITE = "https://xtydan.github.io/TydanTennisEdge/"
-# Microsoft's viewer shows a public workbook in the browser, nothing is downloaded
+# Microsoft's viewer shows a public workbook in the browser, nothing is downloaded. It cannot log in, so the file stays on the old address
 SHEET = "https://view.officeapps.live.com/op/view.aspx?src=" + quote(SITE + FILE, safe="")
 ROI = {"Bez podatku": "ROI bez podatku", "Z podatkiem": "ROI z podatkiem"}          # results of balance() shown above the table
 NOTES = ("Kurs, stawka i szansa pochodzą z chwili, gdy typ pierwszy raz się pojawił.",
