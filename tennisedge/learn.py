@@ -136,8 +136,8 @@ class Trainer:
 
     def groups(self) -> list[tuple[str, np.ndarray]]:
         m = self.m
-        return [("Mężczyźni", (m.women == 0).to_numpy()), ("Kobiety", (m.women == 1).to_numpy()), ("Drabinka główna", (m.q == 0).to_numpy()), ("Kwalifikacje", (m.q == 1).to_numpy()),
-                ("M15 i W15", (m.level == 15).to_numpy()), ("M25", ((m.level == 25) & (m.women == 0)).to_numpy()), ("W35 i wyżej", ((m.level >= 35) & (m.women == 1)).to_numpy())]
+        return [("Men", (m.women == 0).to_numpy()), ("Women", (m.women == 1).to_numpy()), ("Main draw", (m.q == 0).to_numpy()), ("Qualifying", (m.q == 1).to_numpy()),
+                ("M15 and W15", (m.level == 15).to_numpy()), ("M25", ((m.level == 25) & (m.women == 0)).to_numpy()), ("W35 and higher", ((m.level >= 35) & (m.women == 1)).to_numpy())]
 
     def bets(self) -> list[dict[str, Any]]:
         """What the betting rules would have brought year by year, one bet per match, 1 unit. The archived prices come from
@@ -154,15 +154,15 @@ class Trainer:
             k1, k2 = np.round(1 / (q * (1 + MARGIN)), 2), np.round(1 / ((1 - q) * (1 + MARGIN)), 2)
         ok = np.isfinite(self.fair) & (known > 0) & (k1 > 1) & (k2 > 1)
         p = expit(self.fair)
-        for name, tax in (("bez podatku", 0.0), ("po podatku 12%", market.TAX)):
+        for tax in (0.0, market.TAX):
             e1, e2 = p * k1 * (1 - tax) - 1, (1 - p) * k2 * (1 - tax) - 1
             first = e1 >= e2
             ev, odds, win = np.where(first, e1, e2), np.where(first, k1, k2), np.where(first, self.y, 1 - self.y)
             pick = ok & market.good(ev, odds, np.where(first, p, 1 - p), tax) & (self.s[["n_1", "n_2"]].min(axis=1).to_numpy() >= market.MIN_MATCHES)
-            for label, rows in [(str(v), pick & (self.year == v)) for v in range(TESTED_FROM + 1, self.last + 1)] + [("razem", pick)]:
+            for label, rows in [(str(v), pick & (self.year == v)) for v in range(TESTED_FROM + 1, self.last + 1)] + [("all", pick)]:
                 gain = np.where(win[rows] == 1, odds[rows] * (1 - tax) - 1, -1.0)
                 if len(gain):
-                    out.append(dict(tax=name, year=label, matches=int((ok & (self.year == int(label))).sum()) if label != "razem" else int(ok.sum()), bets=len(gain), won=clean((gain > 0).mean()), odds=clean(odds[rows].mean(), 2),
+                    out.append(dict(taxed=bool(tax), year=label, matches=int((ok & (self.year == int(label))).sum()) if label != "all" else int(ok.sum()), bets=len(gain), won=clean((gain > 0).mean()), odds=clean(odds[rows].mean(), 2),
                                     expected=clean(ev[rows].mean()), roi=clean(gain.mean()), half=clean(1.96 * gain.std() / np.sqrt(len(gain)))))
         return out
 

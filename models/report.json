@@ -109,35 +109,35 @@
  },
  "groups": [
   {
-   "name": "Mężczyźni",
+   "name": "Men",
    "matches": 84355,
    "accuracy": 0.7622,
    "log_loss": 0.4794,
    "brier": 0.1589
   },
   {
-   "name": "Kobiety",
+   "name": "Women",
    "matches": 71113,
    "accuracy": 0.7592,
    "log_loss": 0.4843,
    "brier": 0.1612
   },
   {
-   "name": "Drabinka główna",
+   "name": "Main draw",
    "matches": 77264,
    "accuracy": 0.7337,
    "log_loss": 0.5214,
    "brier": 0.1753
   },
   {
-   "name": "Kwalifikacje",
+   "name": "Qualifying",
    "matches": 78204,
    "accuracy": 0.7876,
    "log_loss": 0.4423,
    "brier": 0.1447
   },
   {
-   "name": "M15 i W15",
+   "name": "M15 and W15",
    "matches": 90972,
    "accuracy": 0.7613,
    "log_loss": 0.4803,
@@ -151,7 +151,7 @@
    "brier": 0.1566
   },
   {
-   "name": "W35 i wyżej",
+   "name": "W35 and higher",
    "matches": 35245,
    "accuracy": 0.7535,
    "log_loss": 0.4915,
@@ -192,7 +192,7 @@
  ],
  "bets": [
   {
-   "tax": "bez podatku",
+   "taxed": false,
    "year": "2022",
    "matches": 37677,
    "bets": 329,
@@ -203,7 +203,7 @@
    "half": 0.1146
   },
   {
-   "tax": "bez podatku",
+   "taxed": false,
    "year": "2023",
    "matches": 42928,
    "bets": 590,
@@ -214,7 +214,7 @@
    "half": 0.0837
   },
   {
-   "tax": "bez podatku",
+   "taxed": false,
    "year": "2024",
    "matches": 44005,
    "bets": 720,
@@ -225,7 +225,7 @@
    "half": 0.0798
   },
   {
-   "tax": "bez podatku",
+   "taxed": false,
    "year": "2025",
    "matches": 43173,
    "bets": 618,
@@ -236,7 +236,7 @@
    "half": 0.0817
   },
   {
-   "tax": "bez podatku",
+   "taxed": false,
    "year": "2026",
    "matches": 43608,
    "bets": 524,
@@ -247,8 +247,8 @@
    "half": 0.0891
   },
   {
-   "tax": "bez podatku",
-   "year": "razem",
+   "taxed": false,
+   "year": "all",
    "matches": 211410,
    "bets": 2781,
    "won": 0.6314,
@@ -258,7 +258,7 @@
    "half": 0.0393
   },
   {
-   "tax": "po podatku 12%",
+   "taxed": true,
    "year": "2022",
    "matches": 37677,
    "bets": 97,
@@ -269,7 +269,7 @@
    "half": 0.2061
   },
   {
-   "tax": "po podatku 12%",
+   "taxed": true,
    "year": "2023",
    "matches": 42928,
    "bets": 167,
@@ -280,7 +280,7 @@
    "half": 0.1562
   },
   {
-   "tax": "po podatku 12%",
+   "taxed": true,
    "year": "2024",
    "matches": 44005,
    "bets": 245,
@@ -291,7 +291,7 @@
    "half": 0.1341
   },
   {
-   "tax": "po podatku 12%",
+   "taxed": true,
    "year": "2025",
    "matches": 43173,
    "bets": 223,
@@ -302,7 +302,7 @@
    "half": 0.1333
   },
   {
-   "tax": "po podatku 12%",
+   "taxed": true,
    "year": "2026",
    "matches": 43608,
    "bets": 198,
@@ -313,8 +313,8 @@
    "half": 0.1449
   },
   {
-   "tax": "po podatku 12%",
-   "year": "razem",
+   "taxed": true,
+   "year": "all",
    "matches": 211410,
    "bets": 930,
    "won": 0.6344,
