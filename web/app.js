@@ -319,12 +319,19 @@
   async function refresh() { try { const d = await getJson('data/index.json'); if (d.generated_at === D.generated_at) return; D = d; PLAYERS = null; detail.clear(); const el = document.activeElement; if (el && view.contains(el) && /INPUT|SELECT/.test(el.tagName)) status(); else again(); } catch { /* keep what is on the page */ } }
   addEventListener('hashchange', () => render());
   document.addEventListener('visibilitychange', () => { if (!document.hidden && D) refresh(); });
-  // the page is on cs2edge.net and opens with an account of CS2EDGE
-  const me = (path, method) => fetch(path, { method, headers: { 'X-CS2EDGE': '1' } });
+  // the page is on cs2edge.net and opens with an account of CS2EDGE: the same account menu as there
+  const acct = $('#acct'), abtn = $('.abtn', acct), menu = $('.amenu', acct), me = (path, method) => fetch(path, { method, headers: { 'X-CS2EDGE': '1' } });
+  const unfold = on => { menu.hidden = !on; abtn.setAttribute('aria-expanded', on); };
   me('/api/me', 'GET').then(r => r.ok ? r.json() : null).then(u => {
-    if (!u || !u.username) return;
-    $('.foot').insertAdjacentHTML('beforeend', `<br>Konto: <b>${esc(u.username)}</b> · <button type="button" id="logout">Wyloguj</button>`);
+    if (!u || !u.username) { acct.hidden = true; return; }
+    const admin = u.effective_role === 'admin', names = { '/all-picks': 'Wszystkie typy' };
+    const links = [...(admin ? [['/admin', 'Panel admina']] : []), ...(u.admin_links || []).filter(l => l.url !== '/tennis/').map(l => [l.url, names[l.url] || l.name])];
+    links.splice(admin ? 2 : 0, 0, ['/', 'CS2EDGE']);           // other sites together; the server names them only to the admin
+    menu.innerHTML = `<div class="ahead"><b>${esc(u.username)}</b>${admin ? '<span>Admin</span>' : ''}</div>${links.map(([url, name]) => `<a href="${esc(url)}">${esc(name)}</a>`).join('')}<a href="/login?next=tennis&change=1">Zmień hasło</a><button type="button" id="logout">Wyloguj</button><p><a href="/terms">Regulamin</a> · <a href="/privacy">Prywatność</a>${u.role === 'admin' ? '' : ' · <a href="/login?next=tennis&delete=1">Usuń konto</a>'}</p>`;
     $('#logout').addEventListener('click', () => me('/api/logout', 'POST').finally(() => { location.href = '/login?next=tennis'; }));
-  }).catch(() => {});
+    abtn.addEventListener('click', () => unfold(menu.hidden));
+    document.addEventListener('click', e => { if (!acct.contains(e.target)) unfold(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { unfold(false); abtn.focus(); } });
+  }).catch(() => { acct.hidden = true; });
   getJson('data/index.json').then(d => { D = d; render(); setInterval(refresh, 300000); setInterval(status, 60000); }).catch(() => { view.innerHTML = empty('Nie udało się wczytać prognoz', 'Odśwież stronę za chwilę. Jeśli to się powtarza, trwa publikowanie nowej wersji.'); });
 })();
