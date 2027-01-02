@@ -12,7 +12,7 @@
   }
   /* the better side of a match at the best price of the chosen bookmakers, or null */
   function pick(m, books, tax, r) {
-    if (m.state !== 'pre' || m.fair == null || (m.new || []).some(Boolean)) return null;
+    if (m.state !== 'pre' || m.fair == null || m.wait || (m.new || []).some(Boolean)) return null;
     let best = null;
     for (const side of [1, 2]) {
       let top = null;

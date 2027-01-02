@@ -80,6 +80,12 @@ def test_only_the_surer_side():
     assert mk.judge(match(0.41, superbet=(3.20, 1.30)), plain, mk.MIDDLE_HOURS, PL)["side"] == 1
 
 
+def test_a_pick_on_a_big_tour_waits_for_pinnacle():
+    early, later = match(0.60, superbet=(2.3, 1.62)), match(0.60, superbet=(2.3, 1.62), pinnacle=(2.0, 1.86))
+    assert mk.judge(early, W, 20, PL, "WTA") is None and early["wait"] and early["fair"] > 0.45 and mk.judge(dict(early), W, 20, PL)["side"] == 1
+    assert mk.judge(later, W, 20, PL, "WTA")["side"] == 1 and not later["wait"]
+
+
 def test_big_tours_trust_the_bookmakers_more():
     fair = {}
     for tour in ("ITF", "CHALLENGER", "WTA", "ATP"):
@@ -114,7 +120,7 @@ def test_the_browser_judges_like_the_server(tmp_path):
                 p = min(0.95, max(0.05, rng.gauss(0.5, 0.2)))
                 books[b] = (round(1 / (p * 1.08), 2), round(1 / ((1 - p) * 1.08), 2))
         x = match(round(rng.uniform(0.05, 0.95), 4), **{b: k for b, k in books.items() if min(k) > 1}) | dict(mid=i)
-        p = mk.judge(x, W, rng.uniform(0, 30), PL)
+        p = mk.judge(x, W, rng.uniform(0, 30), PL, rng.choice(("ITF", "ITF", "ATP", "WTA")))
         cases.append(x)
         want.append([p and [p["side"], p["book"], p["odds"], p["ev"], p["units"]], p and p["taxed"] and [p["side"], p["book"], p["odds"], p["ev_tax"], p["units_tax"]] or None])
     (tmp_path / "cases.json").write_text(json.dumps([cases, RULES]))

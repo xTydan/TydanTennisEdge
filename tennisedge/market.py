@@ -7,7 +7,8 @@
   knows: in December 2026 the model was far better than Pinnacle's opening prices (log loss 0.476 against 0.491) and slightly
   worse than its closing ones (0.471), so the weights move with the hours that are left (see at_hour);
 * on the big tours the bookmakers know more and the model, trained on ITF matches, less. So ATP, WTA and the challengers have
-  weights of their own (TOURS), and there the model gains nothing with the hours before the start, which was only seen on ITF;
+  weights of their own (TOURS), and there the model gains nothing with the hours before the start, which was only seen on ITF.
+  A pick there waits for Pinnacle's price: 94% of the matches these weights were tested on had one;
 * only the surer picks: both players have 30 matches in the archive (on 2024-2026 picks with fewer brought 19% a bet instead
   of 27%) and the fair chance is at least 40%. Long shots paid as well, but only one in three came in;
 * value = fair chance x odds - 1. Polish bookmakers take 12% of every stake as tax, which is the same as odds x 0.88;
@@ -128,6 +129,7 @@ def judge(match: dict[str, Any], w: dict[str, Any], hours: float | None, playabl
     share = now["both"][1] / (now["both"][1] + now["both"][2])
     match["market"] = clean(expit(sharp if soft is None else soft if sharp is None else share * sharp + (1 - share) * soft))
     match["fair"] = clean(expit(fair))
+    match["wait"] = tour != "ITF" and sharp is None
     pin = next((q for q in odds if q["book"] == "pinnacle"), None)
     if pin:
         match["sharp1"], match["sharp2"] = pin["k1"], pin["k2"]
@@ -140,7 +142,7 @@ def judge(match: dict[str, Any], w: dict[str, Any], hours: float | None, playabl
         k, p, q = top[f"k{side}"], expit(fair if side == 1 else -fair), match["model"] if side == 1 else 1 - match["model"]
         match[f"best{side}"] = k
         ev = p * k - 1
-        if good(ev, k, p):
+        if good(ev, k, p) and not match["wait"]:
             after = p * k * (1 - TAX) - 1
             picks.append(dict(mid=match["mid"], side=side, book=top["book"], odds=k, fair=clean(p), model=clean(q), market=clean(match["market"] if side == 1 else 1 - match["market"]), ev=clean(ev), ev_tax=clean(after),
                               taxed=bool(after >= MIN_EV_TAX), units=stake(p, k), units_tax=stake(p, k, TAX) if after >= MIN_EV_TAX else 0.0, limit=clean((1 + MIN_EV) / p, 2), limit_tax=clean((1 + MIN_EV_TAX) / p / (1 - TAX), 2)))
